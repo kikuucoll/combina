@@ -18,6 +18,9 @@ window.COMBINA_CONFIG = {
   easyN1From: '2026-11-27',
   // Dies assenyalats: una línia al resultat sobre el número del N5 (fet neutre, sense opinió).
   // `hit` s'afegeix si s'ha encertat exactament el nivell 5.
+  // Rànquings Avui / Setmana / Mes: des d'aquesta data la suma de la setmana i del mes es guarda al
+  // perfil de cada jugador (players.wkSum / moSum). Els períodes començats abans se sumen dia a dia.
+  periodsFrom: '2026-11-30',
   dayNotes: {
   },
   // A partir d'aquest repte, el nivell 5 és més difícil: 6 xifres (1–20), objectiu 151–300,

@@ -27,7 +27,8 @@
     s.friends = s.friends || {};          // amics (uid → dia que es van afegir), per al rànquing d'amics
     s.arxiu = s.arxiu || {};              // reptes anteriors jugats després: dia → punts del primer intent
     s.shared = s.shared || {};            // dies en què s'ha compartit de debò el resultat (segell «Encomanadís»)
-    s.accepted = s.accepted || {};        // reptes d'amics acceptats: «dia|qui» → 1 (segell «Competidor»)
+    s.accepted = s.accepted || {};
+    s.periodChecked = s.periodChecked || {};  // setmanes/mesos ja comprovats per als segells de podi        // reptes d'amics acceptats: «dia|qui» → 1 (segell «Competidor»)
     return s;
   }
   const store = load();
@@ -318,8 +319,38 @@
     { id: 'gauss5', g: 'Σ⁵', name: 'Cort de Gauss', desc: 'Aconsegueix el rang Gauss cinc dies.' },
     { id: 'all', g: '5', name: 'Col·leccionista', desc: 'Aconsegueix la medalla dels cinc savis.' },
     { id: 'share3', g: '↗³', name: 'Encomanadís', desc: 'Comparteix el teu resultat tres dies diferents.' },
-    { id: 'duel5', g: '⇄⁵', name: 'Competidor', desc: 'Accepta cinc reptes d’amics des del seu enllaç.' }
+    { id: 'duel5', g: '⇄⁵', name: 'Competidor', desc: 'Accepta cinc reptes d’amics des del seu enllaç.' },
+    { id: 'podi', g: '▲', name: 'Al podi', desc: 'Acaba una setmana entre els tres primers del rànquing.' },
+    { id: 'maxabs', g: 'max', name: 'Màxim absolut', desc: 'Acaba un mes en primera posició del rànquing.' }
   ];
+
+  /* Segells de podi: quan una setmana (o un mes) ja ha acabat, mira en quina posició hi vas quedar.
+   * Només compten els períodes des de C.periodsFrom (abans no es guardaven les sumes). */
+  function checkPeriodSeals() {
+    if (!B.enabled || !B.user) return;
+    const from = C.periodsFrom || '2026-11-30', uid = B.user.uid;
+    const lastWk = P.addDays(B.weekOf(state.dayKey), -7);
+    const lastMo = B.monthOf(P.addDays(B.monthOf(state.dayKey) + '-01', -1));
+    const todo = [];
+    if (!store.ach.podi && lastWk >= from && !store.periodChecked['w' + lastWk]) todo.push(['week', lastWk, 'podi', 3]);
+    if (!store.ach.maxabs && lastMo + '-01' >= from && !store.periodChecked['m' + lastMo]) todo.push(['month', lastMo, 'maxabs', 1]);
+    if (!todo.length) return;
+    B.player(uid).then(p => {
+      if (!p || !B.user || B.user.uid !== uid) return;
+      todo.forEach(([kind, key, seal, places]) => {
+        const kf = kind === 'week' ? 'wk' : 'mo', mark = (kind === 'week' ? 'w' : 'm') + key;
+        const mine = p[kf] === key ? p[kf + 'Sum'] : p['p' + kf] === key ? p['p' + kf + 'Sum'] : 0;
+        if (!mine) { store.periodChecked[mark] = 1; save(); return; }
+        B.finalPlace(kind, key, mine).then(pos => {
+          if (pos == null) return;
+          store.periodChecked[mark] = 1;
+          if (pos <= places && unlock(seal)) track('segell_' + seal, 'Segell ' + achById(seal).name);
+          save();
+          if (state.screen === 'vitrina') render();
+        }).catch(e => console.warn('No s’ha pogut comprovar el podi', e));
+      });
+    }).catch(() => {});
+  }
 
   // Compartir de debò: només compta quan el menú del mòbil no s'ha cancel·lat (o s'ha descarregat/copiat a l'ordinador)
   function markShared() {
@@ -2116,7 +2147,7 @@
 
   /* ================= Pantalla: rànquing ================= */
   function screenRanquing() {
-    const tabs = [['day', 'Avui'], ['week', 'Setmana'], ['total', 'Total']].map(([id, label]) =>
+    const tabs = [['day', 'Avui'], ['week', 'Setmana'], ['month', 'Mes']].map(([id, label]) =>
       `<button type="button" role="tab" aria-selected="${state.rankTab === id}" class="tab${state.rankTab === id ? ' on' : ''}" data-tab="${id}">${label}</button>`).join('');
     let body;
     if (!B.enabled) {
@@ -2141,7 +2172,7 @@
           <button type="button" class="btn btn-ghost btn-sm" data-action="challenge">${ICON.share}Comparteix el teu resultat!</button>
         </div>
         ${saveCard('Inicia sessió amb Google per aparèixer al rànquing i no perdre el teu progrés.')}
-        ${state.rankTab === 'day' ? statsSlot() : ''}
+        ${state.rankTab === 'day' ? statsSlot() : periodLine(state.rankTab)}
         <div id="rank-body"><p class="muted center pad">Carregant…</p></div>`;
     }
     return `<section class="screen ranquing">
@@ -2162,7 +2193,7 @@
   /* Còpia local del rànquing: cada consulta costa fins a 200 lectures (1400 la setmanal) i el pla
    * gratuït de Firestore en té 50.000 al dia. Sobreviu a recàrregues; caduca als pocs minuts. */
   const RANK_KEY = 'combina.rank.v2';
-  const RANK_TTL = { day: 3 * 60000, week: 20 * 60000, total: 20 * 60000 };
+  const RANK_TTL = { day: 3 * 60000, week: 10 * 60000, month: 20 * 60000 };
   function rankCache() { try { return JSON.parse(localStorage.getItem(RANK_KEY)) || {}; } catch (e) { return {}; } }
   function rankCacheGet(id, tab) {
     const c = rankCache()[id];
@@ -2176,7 +2207,7 @@
   }
   function rankCacheDropDay() {
     const all = rankCache();
-    Object.keys(all).forEach(k => { if (k.indexOf('day|') === 0 || k.indexOf('week|') === 0) delete all[k]; });
+    Object.keys(all).forEach(k => { if (/^(day|week|month)\|/.test(k)) delete all[k]; });
     try { localStorage.setItem(RANK_KEY, JSON.stringify(all)); } catch (e) { /* ignora */ }
   }
 
@@ -2204,17 +2235,58 @@
       const counts = scope === 'all' ? B.rankCounts(state.dayKey, SV.list.map(s => [s.min, s.max])).catch(() => null) : Promise.resolve(null);
       p = Promise.all([B.day(state.dayKey, uids), counts]).then(([rows, c]) => ({ rows, counts: c }));
     }
-    else if (tab === 'week') p = B.week(Array.from({ length: 7 }, (_, i) => P.addDays(state.dayKey, -i)), uids).then(rows => ({ rows }));
-    else p = B.total(uids).then(rows => ({ rows }));
+    else {
+      // Setmana (des de dilluns) o mes (des del dia 1): la suma és al perfil de cada jugador.
+      // Els períodes començats abans de C.periodsFrom es calculen sumant els dies (només la transició).
+      const start = periodStart(tab), from = C.periodsFrom || '2026-11-30';
+      const sumDays = () => { const days = []; for (let k = state.dayKey; k >= start; k = P.addDays(k, -1)) days.push(k); return B.week(days, uids); };
+      const key = k => k.slice(0, tab === 'week' ? 10 : 7);
+      if (start < from) p = sumDays().then(rows => ({ rows }));
+      else {
+        // Si l'índex de Firestore encara no és a punt (o falla la consulta), se sumen els dies com abans
+        p = B.period(tab, key(start), uids).catch(e => { console.warn('Rànquing del període sense índex: se sumen els dies', e); return sumDays(); })
+          .then(rows => {
+            // Començament de setmana o de mes (menys de 3 jugadors): es mostra el podi del període anterior
+            const prev = tab === 'week' ? P.addDays(start, -7) : B.monthOf(P.addDays(start, -1)) + '-01';
+            if (rows.length >= 3) return { rows };
+            // Setmana anterior a C.periodsFrom (només el dilluns 30/11): se sumen els seus 7 dies.
+            // El mes anterior no: serien massa lectures (~30 dies).
+            const old = prev < from;
+            if (old && tab !== 'week') return { rows };
+            const pp = old ? B.week(Array.from({ length: 7 }, (_, i) => P.addDays(prev, i)), uids).then(l => l.slice(0, 3))
+              : B.prevPodium(tab, key(prev), uids);
+            return pp.then(prevRows => ({ rows, prev: prevRows }), () => ({ rows }));
+          });
+      }
+    }
     if (!cached) p = p.then(res => { rankCacheSet(id, res); return res; });
     p.then(res => {
       if (state.screen !== 'ranquing' || state.rankTab !== tab || state.rankScope !== scope) return;
       const box = document.getElementById('rank-body');
-      if (box) box.innerHTML = rankHTML(res.rows || [], tab, res.counts);
+      if (box) box.innerHTML = prevPodiumHTML(res.prev, tab) + (res.prev && res.prev.length >= 3 && !(res.rows || []).length
+        ? `<p class="muted center pad">${tab === 'week' ? 'Setmana nova' : 'Mes nou'}: tothom torna a començar de zero. Sigues el primer!</p>`
+        : rankHTML(res.rows || [], tab, res.counts));
     }).catch(err => {
       const box = document.getElementById('rank-body');
       if (box) box.innerHTML = `<p class="muted center pad">No s'ha pogut carregar el rànquing (${esc(err.message)}).</p>`;
     });
+  }
+
+  // Primer dia (repte) de la setmana o del mes en curs
+  function periodStart(tab) { return tab === 'week' ? B.weekOf(state.dayKey) : B.monthOf(state.dayKey) + '-01'; }
+  const MESOS = ['gener', 'febrer', 'març', 'abril', 'maig', 'juny', 'juliol', 'agost', 'setembre', 'octubre', 'novembre', 'desembre'];
+  function periodLine(tab) {
+    const a = periodStart(tab), dm = k => (+k.slice(8, 10)) + '/' + (+k.slice(5, 7));
+    const txt = tab === 'week'
+      ? `Setmana del ${dm(a)} al ${dm(P.addDays(a, 6))} · es reinicia dilluns a les 9:00`
+      : `${MESOS[+a.slice(5, 7) - 1][0].toUpperCase() + MESOS[+a.slice(5, 7) - 1].slice(1)} · es reinicia el dia 1 a les 9:00`;
+    return `<p class="muted small period-line">${txt}</p>`;
+  }
+
+  // Podi de la setmana o del mes anterior, mentre l'actual encara no en té (dilluns i dia 1 al matí)
+  function prevPodiumHTML(prev, tab) {
+    if (!prev || prev.length < 3) return '';
+    return podiumHTML(prev, tab === 'week' ? 'Podi de la setmana passada' : 'Podi del mes passat');
   }
 
   function rankHTML(rows, tab, totals) {
@@ -2259,7 +2331,92 @@
         <span class="pts">${r.total}</span>
       </li>`;
     }).join('');
-    return dist + `<ol class="rank-list">${list}</ol>`;
+    return dist + (tab === 'day' ? '' : podiumHTML(rows)) + `<ol class="rank-list">${list}</ol>`;
+  }
+
+  /* Podi de la setmana i del mes: tres prismes amb la medalla del seu símbol.
+   *  or = prisma pentagonal (φ = diagonal ÷ costat), plata = cub (√2), bronze = prisma triangular (√3).
+   *  Tot en proporció àuria: alçades U · U·√φ · U·φ, radis R/φ · R/√φ · R,
+   *  separació = radi del bronze ÷ φ, medalla ≈ radi del prisma ÷ φ. */
+  const PHI = (1 + Math.sqrt(5)) / 2, SQPHI = Math.sqrt(PHI);
+  function podiumHTML(rows, caption) {
+    if (rows.length < 3) return '';
+    const top = rows.slice(0, 3), me = B.user && B.user.uid;
+    const nm = r => { const n = r.uid === me ? 'Tu' : r.name || '?'; return esc(n.length > 13 ? n.slice(0, 12) + '…' : n); };
+    const fmt = v => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    const f = v => v.toFixed(1);
+    const U = 56, R = 46;
+    const M = [
+      { col: '#E6B85C', sides: 5, rot: -90, r: R, h: U * PHI, sym: 'φ' },
+      { col: '#C9D1DC', sides: 4, rot: -90, r: R / SQPHI, h: U * SQPHI, sym: '√2' },
+      { col: '#D08F5C', sides: 3, rot: 90, r: R / PHI, h: U, sym: '√3' }
+    ];
+    const gap = M[2].r / PHI, cx = [170, 170 - (M[0].r + gap + M[1].r), 170 + (M[0].r + gap + M[2].r)];
+    // Perspectiva real amb una sola càmera (així totes les línies de fuga són coherents):
+    // x dreta, y amunt, z cap al fons. Càmera davant del centre, una mica per sobre de l'or.
+    const D = 420, EYE = 130, GROUND = 240, XC = 170, NAMEY = 284;   // càmera allunyada, una mica per sobre de l'or
+    // Profunditat de cada prisma: la plata i el bronze s'avancen fins que el seu vèrtex interior de baix
+    // toca la mateixa línia que la cara de davant de l'or (els tres vèrtexs, alineats a terra)
+    const zFront = -M[0].r * Math.cos(Math.PI / M[0].sides);
+    const DZ = M.map((m, i) => {
+      if (i === 0) return 0;
+      const zs = Array.from({ length: m.sides }, (_, j) => { const a = (m.rot + j * 360 / m.sides) * Math.PI / 180; return { x: Math.cos(a), z: -m.r * Math.sin(a) }; });
+      const inner = zs.reduce((p, q) => (i === 1 ? q.x > p.x : q.x < p.x) ? q : p);
+      return zFront - inner.z;
+    });
+    const prj = (X, Y, Z) => { const k = D / (D + Z); return [XC + (X - XC) * k, GROUND - EYE * 1 + (EYE - Y) * k]; };
+    // Una sola llum: de dalt, de l'esquerra i una mica de davant
+    const LX = -0.55, LY = 0.65, LZ = -0.52, LN = Math.hypot(LX, LY, LZ);
+    const shade = dot => 0.28 + 0.72 * Math.max(0, dot / LN);
+    let defs = '', out = '';
+    [1, 0, 2].forEach(i => {
+      const m = M[i], c = m.col, n = m.sides, x0 = cx[i], d = [.18, 0, .36][i];
+      const ang = j => (m.rot + j * 360 / n) * Math.PI / 180;
+      // punt de la planta: sin > 0 = cap a qui mira (z negativa)
+      const W = (j, y) => [x0 + m.r * Math.cos(ang(j)), y, DZ[i] - m.r * Math.sin(ang(j))];
+      const S = (j, y) => prj.apply(null, W(j, y));
+      let g = `<g class="pd-rise" style="animation-delay:${d}s">`, faces = [];
+      for (let j = 0; j < n; j++) {
+        const mid = (ang(j) + ang(j + 1)) / 2, nx = Math.cos(mid), nz = -Math.sin(mid);
+        const wa = W(j, 0), wb = W((j + 1) % n, 0), fxm = (wa[0] + wb[0]) / 2, fzm = (wa[2] + wb[2]) / 2;
+        // cara visible si la seva normal mira cap a la càmera
+        if (nx * (XC - fxm) + nz * (-D - fzm) <= 0) continue;
+        const a = S(j, m.h), b = S((j + 1) % n, m.h), a0 = S(j, 0), b0 = S((j + 1) % n, 0);
+        faces.push({ a, b, a0, b0, I: shade(nx * LX + nz * LZ) });
+        const I = faces[faces.length - 1].I, op = 0.05 + 0.38 * I, gid = `pd-f${i}${j}`;
+        defs += `<linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="${op.toFixed(2)}"/><stop offset="1" stop-color="${c}" stop-opacity="${(op * 0.45).toFixed(2)}"/></linearGradient>`;
+        g += `<path d="M${f(a[0])} ${f(a[1])} L${f(b[0])} ${f(b[1])} L${f(b0[0])} ${f(b0[1])} L${f(a0[0])} ${f(a0[1])} Z" fill="url(#${gid})" stroke="${c}" stroke-opacity="${(0.3 + 0.4 * I).toFixed(2)}" stroke-linejoin="round"/>`;
+      }
+      const topFace = Array.from({ length: n }, (_, j) => S(j, m.h).map(f).join(' ')).join(' L');
+      g += `<path d="M${topFace} Z" fill="${c}" fill-opacity="${(0.08 + 0.45 * shade(LY)).toFixed(2)}" stroke="${c}" stroke-opacity=".85" stroke-linejoin="round"/>`;
+      faces.forEach(q => { if (q.I > 0.62) g += `<line x1="${f(q.a[0])}" y1="${f(q.a[1])}" x2="${f(q.b[0])}" y2="${f(q.b[1])}" stroke="#FFF7E6" stroke-opacity="${((q.I - 0.62) * 1.4).toFixed(2)}" stroke-width="1.2" stroke-linecap="round"/>`; });
+      // el número, pintat sobre la cara més ampla: segueix l'aresta de dalt i les verticals de la cara
+      const wd = q => Math.abs(q.b[0] - q.a[0]);
+      const fc = faces.reduce((p, q) => wd(q) > wd(p) ? q : p);
+      const [p1, p2, q1, q2] = fc.a[0] <= fc.b[0] ? [fc.a, fc.b, fc.a0, fc.b0] : [fc.b, fc.a, fc.b0, fc.a0];
+      const side = 2 * m.r * Math.sin(Math.PI / n), fs = Math.min(m.h * 0.34, side * 0.62);
+      const hh = ((q1[1] - p1[1]) + (q2[1] - p2[1])) / 2, ky = hh / m.h;     // escala vertical de la cara
+      const tx = (p1[0] + p2[0] + q1[0] + q2[0]) / 4, ty = (p1[1] + p2[1] + q1[1] + q2[1]) / 4;
+      const mtx = [(p2[0] - p1[0]) / side, (p2[1] - p1[1]) / side, 0, ky, tx, ty].map(v => v.toFixed(3)).join(' ');
+      g += `<text transform="matrix(${mtx})" x="0" y="${f(fs * 0.35)}" text-anchor="middle" class="pd-n" font-size="${fs.toFixed(0)}" fill="${c}">${i + 1}</text></g>`;
+      // medalla amb el símbol, flotant sobre el centre de la cara de dalt
+      const tc = prj(x0, m.h, DZ[i]), mx0 = tc[0], mr = m.r / PHI * 1.15 * D / (D + DZ[i]), my = tc[1] - mr * PHI - 4;
+      const dots = Array.from({ length: n * 3 }, (_, j) => { const a = j / (n * 3) * Math.PI * 2; return `<circle cx="${f(mx0 + mr * PHI * Math.cos(a))}" cy="${f(my + mr * PHI * Math.sin(a))}" r="1.4" fill="${c}"/>`; }).join('');
+      g += `<g class="pd-pop" style="animation-delay:${d + .6}s">
+        <radialGradient id="pd-gl${i}"><stop offset="0" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>
+        <circle cx="${f(mx0)}" cy="${f(my)}" r="${f(mr * PHI * 1.25)}" fill="url(#pd-gl${i})"/>
+        <g class="pd-spin"><circle cx="${f(mx0)}" cy="${f(my)}" r="${f(mr * PHI)}" fill="none" stroke="${c}" stroke-opacity=".3" stroke-dasharray="2 5"/>${dots}</g>
+        <circle cx="${f(mx0)}" cy="${f(my)}" r="${f(mr + 4)}" fill="${c}" fill-opacity=".12" stroke="${c}" stroke-width="2"/>
+        <circle cx="${f(mx0)}" cy="${f(my)}" r="${f(mr)}" fill="#0B0E12" stroke="${c}" stroke-opacity=".6"/>
+        <text x="${f(mx0)}" y="${f(my + mr * 0.36)}" text-anchor="middle" class="pd-sym" font-size="${(mr * (m.sym.length > 1 ? 0.82 : 1.05)).toFixed(0)}" fill="${c}">${m.sym}</text></g>`;
+      g += `<g class="pd-pop" style="animation-delay:${d + .8}s"><text x="${f(mx0)}" y="${NAMEY}" text-anchor="middle" class="pd-nm">${nm(top[i])}</text>
+        <text x="${f(mx0)}" y="${NAMEY + 16}" text-anchor="middle" class="pd-pt" fill="${c}">${fmt(top[i].total)}</text></g>`;
+      out += g;
+    });
+    return `<figure class="card podium${caption ? ' prev' : ''}" aria-label="${caption ? esc(caption) + '. ' : ''}Podi: 1r ${esc(top[0].name || '')}, ${top[0].total} punts; 2n ${esc(top[1].name || '')}, ${top[1].total}; 3r ${esc(top[2].name || '')}, ${top[2].total}">
+      ${caption ? `<figcaption class="kicker pd-cap" aria-hidden="true">${esc(caption)}</figcaption>` : ''}
+      <svg viewBox="0 0 340 312" aria-hidden="true"><defs>${defs}</defs>${out}</svg>
+    </figure>`;
   }
 
   /* ================= Pantalla: savis ================= */
@@ -2861,6 +3018,7 @@
       }).catch(e => { console.warn('No s’ha pogut llegir el progrés del núvol', e); submitDay(); });
     }
     if (u) setTimeout(askExistingConsent, 1500);
+    if (u) setTimeout(checkPeriodSeals, 4000);
     if (!state.screen) firstScreen();
     else if (state.screen === 'entrada' && u) {
       if (!store.seenHelp) openTutorial(); else resumeOrHome();

@@ -197,11 +197,21 @@
             name: user.name, avatar: user.avatar || '', total: result.total, exact: result.exact,
             levels: result.levels, at: ts()
           });
-          tx.set(playerRef, {
+          // Setmana (de dilluns) i mes del repte: si n'ha començat un de nou, la suma torna a zero
+          var wk = Backend.weekOf(dayKey), mo = Backend.monthOf(dayKey);
+          var sameWk = p.wk === wk, sameMo = p.mo === mo;
+          // Quan comença una setmana o un mes nou, l'anterior es guarda a pwk/pmo (per saber qui va
+          // acabar al podi encara que ja hagi començat a jugar el període següent)
+          var prev = {};
+          if (p.wk && !sameWk) { prev.pwk = p.wk; prev.pwkSum = p.wkSum || 0; }
+          if (p.mo && !sameMo) { prev.pmo = p.mo; prev.pmoSum = p.moSum || 0; }
+          tx.set(playerRef, Object.assign(prev, {
             name: user.name, avatar: user.avatar || '',
             sum: (p.sum || 0) + result.total, days: (p.days || 0) + 1,
-            best: Math.max(p.best || 0, result.total), last: dayKey, updatedAt: ts()
-          }, { merge: true });
+            best: Math.max(p.best || 0, result.total), last: dayKey, updatedAt: ts(),
+            wk: wk, wkSum: (sameWk ? p.wkSum || 0 : 0) + result.total, wkDays: (sameWk ? p.wkDays || 0 : 0) + 1,
+            mo: mo, moSum: (sameMo ? p.moSum || 0 : 0) + result.total, moDays: (sameMo ? p.moDays || 0 : 0) + 1
+          }), { merge: true });
           return true;
         });
       });
@@ -316,6 +326,65 @@
           });
         });
         return Object.keys(acc).map(function (k) { return acc[k]; }).sort(function (a, b) { return b.total - a.total; });
+      });
+    },
+
+    /* Setmana i mes d'un repte. La setmana comença el dilluns (el repte de dilluns surt a les 9:00)
+     * i el mes, el dia 1: com que el dia del repte ja canvia a les 9:00, els reinicis també. */
+    weekOf: function (dayKey) {
+      var d = new Date(dayKey + 'T12:00:00Z'), back = (d.getUTCDay() + 6) % 7;
+      d.setUTCDate(d.getUTCDate() - back);
+      return d.toISOString().slice(0, 10);
+    },
+    monthOf: function (dayKey) { return dayKey.slice(0, 7); },
+
+    /* Rànquing de la setmana o del mes: la suma ja és al perfil de cada jugador (100 lectures).
+     * Cal un índex compost a Firestore: players (wk ↑, wkSum ↓) i (mo ↑, moSum ↓). */
+    period: function (kind, key, uids) {
+      if (!enabled) return Promise.resolve([]);
+      var kf = kind === 'week' ? 'wk' : 'mo', sf = kf + 'Sum', df = kf + 'Days';
+      var map = function (x) { return { uid: x.uid, name: x.name, avatar: x.avatar, total: x[sf] || 0, days: x[df] || 0 }; };
+      if (uids) {
+        return Promise.all(uids.map(function (u) { return Backend.player(u).catch(function () { return null; }); }))
+          .then(function (l) { return l.filter(function (x) { return x && x[kf] === key; }).map(map).sort(function (a, b) { return b.total - a.total; }); });
+      }
+      return db.collection('players').where(kf, '==', key).orderBy(sf, 'desc').limit(100).get()
+        .then(function (q) { return q.docs.map(function (d) { return map(withUid(d)); }); });
+    },
+
+    /* Els tres primers d'una setmana o d'un mes ja acabats: els que encara hi tenen la suma (wk/mo)
+     * i els que ja l'han passada a pwk/pmo en començar el període nou. Fins a 6 lectures. */
+    prevPodium: function (kind, key, uids) {
+      if (!enabled) return Promise.resolve([]);
+      var kf = kind === 'week' ? 'wk' : 'mo';
+      var pick = function (x) {
+        if (x[kf] === key) return { uid: x.uid, name: x.name, avatar: x.avatar, total: x[kf + 'Sum'] || 0 };
+        if (x['p' + kf] === key) return { uid: x.uid, name: x.name, avatar: x.avatar, total: x['p' + kf + 'Sum'] || 0 };
+        return null;
+      };
+      var top3 = function (l) { return l.filter(Boolean).sort(function (a, b) { return b.total - a.total; }).slice(0, 3); };
+      if (uids) {
+        return Promise.all(uids.map(function (u) { return Backend.player(u).catch(function () { return null; }); }))
+          .then(function (l) { return top3(l.map(function (x) { return x && pick(x); })); });
+      }
+      var q = function (k) { return db.collection('players').where(k, '==', key).orderBy(k + 'Sum', 'desc').limit(3).get(); };
+      return Promise.all([q(kf), q('p' + kf)]).then(function (r) {
+        var seen = {}, l = [];
+        r.forEach(function (snap) { snap.docs.forEach(function (d) { if (!seen[d.id]) { seen[d.id] = 1; l.push(pick(withUid(d))); } }); });
+        return top3(l);
+      });
+    },
+
+    /* Posició final d'un jugador en una setmana o un mes ja acabats: 1 + quants en van fer més.
+     * Compta els que encara hi tenen la suma actual (wk/mo) i els que ja l'han passada a pwk/pmo.
+     * 2 recomptes ≈ 2 lectures. Amb l'ordre descendent fa servir els mateixos índexs que la llista, més (pwk ↑, pwkSum ↓) i (pmo ↑, pmoSum ↓). */
+    finalPlace: function (kind, key, mine) {
+      if (!enabled || !cfg.firebase) return Promise.resolve(null);
+      var kf = kind === 'week' ? 'wk' : 'mo';
+      return liteDb().then(function (L) {
+        var F = L.F, col = F.collection(L.db, 'players');
+        var c = function (k, sf) { return F.getCount(F.query(col, F.where(k, '==', key), F.where(sf, '>', mine), F.orderBy(sf, 'desc'))).then(function (s) { return s.data().count; }); };
+        return Promise.all([c(kf, kf + 'Sum'), c('p' + kf, 'p' + kf + 'Sum')]).then(function (n) { return 1 + n[0] + n[1]; });
       });
     },
 

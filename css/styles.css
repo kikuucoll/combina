@@ -1082,3 +1082,20 @@ html, body, button, a, .tile, .key { touch-action: manipulation; }
 .day-note { margin: 14px 0 0; font-size: 15px; line-height: 1.45; text-align: center; color: var(--muted, #A8AFB8); }
 .day-note b { display: block; margin-top: 4px; font-weight: 600; }
 .share-prog { margin: 8px 0 0; text-align: center; }
+.period-line { margin: 4px 0 12px; text-align: center; }
+
+/* Podi de la setmana i del mes: prismes φ · √2 · √3 amb medalles */
+.podium { margin: 0 0 14px; padding: 14px 10px 8px; overflow: hidden; }
+.podium svg { display: block; width: 100%; height: auto; overflow: visible; }
+.pd-nm { fill: var(--chalk); font-family: var(--sans); font-size: 12.5px; font-weight: 600; }
+.pd-pt { font-family: var(--mono); font-size: 11px; }
+.pd-n { font-family: var(--serif); fill-opacity: .75; }
+.pd-sym { font-family: var(--serif); }
+.pd-rise { animation: pd-rise .9s cubic-bezier(.2, .8, .2, 1) both; transform-box: fill-box; transform-origin: 50% 100%; }
+.pd-pop { animation: pd-pop .6s ease both; }
+.pd-spin { animation: pd-spin 30s linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes pd-rise { from { transform: scaleY(0); opacity: 0; } }
+@keyframes pd-pop { from { opacity: 0; } }
+@keyframes pd-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pd-rise, .pd-pop, .pd-spin { animation: none; } }
+.podium.prev .pd-cap { display: block; text-align: center; margin: 2px 0 0; color: var(--muted); }

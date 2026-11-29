@@ -63,6 +63,44 @@ service cloud.firestore {
           && existsAfter(/databases/$(database)/documents/days/$(request.resource.data.last)/scores/$(uid));
       }
       function profileOnly(keys) { return keys.hasOnly(['name', 'avatar', 'updatedAt']); }
+      // Rànquing setmanal i mensual: la suma del període creix exactament amb la puntuació del dia nou,
+      // o torna a començar (només cap endavant) quan canvia la setmana o el mes. La setmana no pot
+      // ser posterior al dia jugat i el mes ha de ser el del dia jugat.
+      function periodOk(k, pk, ps, pd, keyOk) {
+        let d = request.resource.data;
+        return d[k] is string && keyOk
+          && ((d[k] == pk && d[k + 'Sum'] == ps + newScore().total && d[k + 'Days'] == pd + 1)
+              || (d[k] > pk && d[k + 'Sum'] == newScore().total && d[k + 'Days'] == 1));
+      }
+      function wkKeyOk() {
+        return request.resource.data.wk.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.wk <= request.resource.data.last;
+      }
+      function moKeyOk() {
+        return request.resource.data.mo.matches('^20[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.last.matches(request.resource.data.mo + '-[0-9]{2}');
+      }
+      // Clients antics (sense setmana ni mes): deixen aquests camps tal com estaven
+      function periodsCreate() {
+        let d = request.resource.data;
+        return !('pwk' in d) && !('pwkSum' in d) && !('pmo' in d) && !('pmoSum' in d)
+          && (!('wk' in d) || periodOk('wk', '', 0, 0, wkKeyOk()))
+          && (!('mo' in d) || periodOk('mo', '', 0, 0, moKeyOk()));
+      }
+      function periodsUpdate() {
+        let ch = request.resource.data.diff(resource.data).affectedKeys();
+        let o = resource.data;
+        return (!ch.hasAny(['wk', 'wkSum', 'wkDays']) || periodOk('wk', o.get('wk', ''), o.get('wkSum', 0), o.get('wkDays', 0), wkKeyOk()))
+          && (!ch.hasAny(['mo', 'moSum', 'moDays']) || periodOk('mo', o.get('mo', ''), o.get('moSum', 0), o.get('moDays', 0), moKeyOk()))
+          && prevOk('wk', ch, o) && prevOk('mo', ch, o);
+      }
+      // Període anterior (pwk/pmo): només es pot escriure en començar-ne un de nou, i ha de ser
+      // exactament el que hi havia (per saber qui va acabar al podi)
+      function prevOk(k, ch, o) {
+        let d = request.resource.data;
+        return !ch.hasAny(['p' + k, 'p' + k + 'Sum'])
+          || (k in o && d[k] != o[k] && d['p' + k] == o[k] && d['p' + k + 'Sum'] == o.get(k + 'Sum', 0));
+      }
 
       allow read: if true;
 
@@ -72,7 +110,8 @@ service cloud.firestore {
             || (isNewDay()
                 && request.resource.data.sum == newScore().total
                 && request.resource.data.days == 1
-                && request.resource.data.best == newScore().total));
+                && request.resource.data.best == newScore().total
+                && periodsCreate()));
 
       allow update: if signedAs(uid)
         && validName(request.resource.data) && validAvatar(request.resource.data)
@@ -84,7 +123,8 @@ service cloud.firestore {
                 && request.resource.data.best >= resource.data.get('best', 0)
                 && request.resource.data.best >= newScore().total
                 && (request.resource.data.best == resource.data.get('best', 0)
-                    || request.resource.data.best == newScore().total)));
+                    || request.resource.data.best == newScore().total)
+                && periodsUpdate()));
 
       // Dret de supressió: només el mateix jugador
       allow delete: if signedAs(uid);
