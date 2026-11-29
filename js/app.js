@@ -2286,7 +2286,7 @@
   // Podi de la setmana o del mes anterior, mentre l'actual encara no en té (dilluns i dia 1 al matí)
   function prevPodiumHTML(prev, tab) {
     if (!prev || prev.length < 3) return '';
-    return podiumHTML(prev, tab === 'week' ? 'Podi de la setmana passada' : 'Podi del mes passat');
+    return tab === 'week' ? medalPodiumHTML(prev, 'Podi de la setmana passada') : podiumHTML(prev, 'Podi del mes passat');
   }
 
   function rankHTML(rows, tab, totals) {
@@ -2331,7 +2331,7 @@
         <span class="pts">${r.total}</span>
       </li>`;
     }).join('');
-    return dist + (tab === 'day' ? '' : podiumHTML(rows)) + `<ol class="rank-list">${list}</ol>`;
+    return dist + (tab === 'day' ? '' : tab === 'week' ? medalPodiumHTML(rows) : podiumHTML(rows)) + `<ol class="rank-list">${list}</ol>`;
   }
 
   /* Podi de la setmana i del mes: tres prismes amb la medalla del seu símbol.
@@ -2339,6 +2339,41 @@
    *  Tot en proporció àuria: alçades U · U·√φ · U·φ, radis R/φ · R/√φ · R,
    *  separació = radi del bronze ÷ φ, medalla ≈ radi del prisma ÷ φ. */
   const PHI = (1 + Math.sqrt(5)) / 2, SQPHI = Math.sqrt(PHI);
+  /* Podi de la setmana: només les tres medalles (φ · √2 · √3), sense els prismes, que són del mes.
+   * Radis en raó √φ (or R, plata R/√φ, bronze R/φ) i alçades esglaonades en la mateixa raó. */
+  function medalPodiumHTML(rows, caption) {
+    if (rows.length < 3) return '';
+    const top = rows.slice(0, 3), me = B.user && B.user.uid, f = v => v.toFixed(1);
+    const nm = r => { const n = r.uid === me ? 'Tu' : r.name || '?'; return esc(n.length > 13 ? n.slice(0, 12) + '…' : n); };
+    const fmt = v => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    const R = 36, base = 150;
+    const S = [
+      { col: '#E6B85C', sym: 'φ', r: R, dots: 15 },
+      { col: '#C9D1DC', sym: '√2', r: R / SQPHI, dots: 12 },
+      { col: '#D08F5C', sym: '√3', r: R / PHI, dots: 9 }
+    ];
+    const gap = S[2].r, cx = [170, 170 - (S[0].r + S[1].r) * PHI - gap, 170 + (S[0].r + S[2].r) * PHI + gap];
+    let out = '';
+    [1, 0, 2].forEach(i => {
+      const m = S[i], c = m.col, x = cx[i], d = [.18, 0, .36][i];
+      const y = base - m.r * PHI - (i === 0 ? m.r * PHI / 2 : i === 1 ? m.r * PHI / 4 : 0);   // més amunt com millor és la posició
+      const orb = m.r * PHI;
+      const dots = Array.from({ length: m.dots }, (_, j) => { const a = j / m.dots * Math.PI * 2; return `<circle cx="${f(x + orb * Math.cos(a))}" cy="${f(y + orb * Math.sin(a))}" r="1.5" fill="${c}"/>`; }).join('');
+      out += `<g class="pd-pop" style="animation-delay:${d}s">
+        <radialGradient id="pm-gl${i}"><stop offset="0" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>
+        <circle cx="${f(x)}" cy="${f(y)}" r="${f(orb * 1.25)}" fill="url(#pm-gl${i})"/>
+        <g class="pd-spin"><circle cx="${f(x)}" cy="${f(y)}" r="${f(orb)}" fill="none" stroke="${c}" stroke-opacity=".3" stroke-dasharray="2 5"/>${dots}</g>
+        <circle cx="${f(x)}" cy="${f(y)}" r="${f(m.r + 5)}" fill="${c}" fill-opacity=".12" stroke="${c}" stroke-width="2"/>
+        <circle cx="${f(x)}" cy="${f(y)}" r="${f(m.r)}" fill="#0B0E12" stroke="${c}" stroke-opacity=".6"/>
+        <text x="${f(x)}" y="${f(y + m.r * 0.36)}" text-anchor="middle" class="pd-sym" font-size="${(m.r * (m.sym.length > 1 ? 0.82 : 1.05)).toFixed(0)}" fill="${c}">${m.sym}</text>
+        <text x="${f(x)}" y="${base + 26}" text-anchor="middle" class="pd-nm">${nm(top[i])}</text>
+        <text x="${f(x)}" y="${base + 42}" text-anchor="middle" class="pd-pt" fill="${c}">${fmt(top[i].total)}</text></g>`;
+    });
+    return `<figure class="card podium${caption ? ' prev' : ''}" aria-label="${caption ? esc(caption) + '. ' : ''}Podi: 1r ${esc(top[0].name || '')}, ${top[0].total} punts; 2n ${esc(top[1].name || '')}, ${top[1].total}; 3r ${esc(top[2].name || '')}, ${top[2].total}">
+      ${caption ? `<figcaption class="kicker pd-cap" aria-hidden="true">${esc(caption)}</figcaption>` : ''}
+      <svg viewBox="0 0 340 204" aria-hidden="true">${out}</svg>
+    </figure>`;
+  }
   function podiumHTML(rows, caption) {
     if (rows.length < 3) return '';
     const top = rows.slice(0, 3), me = B.user && B.user.uid;
