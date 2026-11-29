@@ -1077,3 +1077,8 @@ html, body, button, a, .tile, .key { touch-action: manipulation; }
 .name-card > p.small { color: var(--muted); margin: 0; line-height: 1.45; }
 .name-card .name-row { margin-top: 8px; }
 .name-card .btn-text { margin-top: 4px; }
+
+/* Dia assenyalat: una línia sòbria sota el resultat */
+.day-note { margin: 14px 0 0; font-size: 15px; line-height: 1.45; text-align: center; color: var(--muted, #A8AFB8); }
+.day-note b { display: block; margin-top: 4px; font-weight: 600; }
+.share-prog { margin: 8px 0 0; text-align: center; }

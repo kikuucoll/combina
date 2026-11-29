@@ -26,6 +26,8 @@
     s.bestStreak = s.bestStreak || 0;
     s.friends = s.friends || {};          // amics (uid → dia que es van afegir), per al rànquing d'amics
     s.arxiu = s.arxiu || {};              // reptes anteriors jugats després: dia → punts del primer intent
+    s.shared = s.shared || {};            // dies en què s'ha compartit de debò el resultat (segell «Encomanadís»)
+    s.accepted = s.accepted || {};        // reptes d'amics acceptats: «dia|qui» → 1 (segell «Competidor»)
     return s;
   }
   const store = load();
@@ -213,6 +215,7 @@
     Object.keys(r.seenAch || r.ach || {}).forEach(id => { store.seenAch[id] = 1; });
     Object.keys(r.friends || {}).forEach(u => { if (!store.friends[u]) store.friends[u] = r.friends[u]; });
     Object.keys(r.arxiu || {}).forEach(k => { if (!(k in store.arxiu)) store.arxiu[k] = r.arxiu[k]; });
+    ['shared', 'accepted'].forEach(f => Object.keys(r[f] || {}).forEach(k => { store[f][k] = 1; }));
     store.freezes = Math.min(2, Math.max(store.freezes, r.freezes || 0));
     store.bestStreak = Math.max(store.bestStreak, r.bestStreak || 0);
     store.seenHelp = store.seenHelp || !!r.seenHelp;
@@ -313,8 +316,26 @@
     { id: 's100', g: '100', name: 'Centenari', desc: 'Ratxa de 100 dies seguits.' },
     { id: 'gauss', g: 'Σ', name: 'Príncep', desc: 'Aconsegueix el rang Gauss.' },
     { id: 'gauss5', g: 'Σ⁵', name: 'Cort de Gauss', desc: 'Aconsegueix el rang Gauss cinc dies.' },
-    { id: 'all', g: '5', name: 'Col·leccionista', desc: 'Aconsegueix la medalla dels cinc savis.' }
+    { id: 'all', g: '5', name: 'Col·leccionista', desc: 'Aconsegueix la medalla dels cinc savis.' },
+    { id: 'share3', g: '↗³', name: 'Encomanadís', desc: 'Comparteix el teu resultat tres dies diferents.' },
+    { id: 'duel5', g: '⇄⁵', name: 'Competidor', desc: 'Accepta cinc reptes d’amics des del seu enllaç.' }
   ];
+
+  // Compartir de debò: només compta quan el menú del mòbil no s'ha cancel·lat (o s'ha descarregat/copiat a l'ordinador)
+  function markShared() {
+    if (state.practice || store.shared[state.dayKey]) return;
+    store.shared[state.dayKey] = 1;
+    if (Object.keys(store.shared).length >= 3 && unlock('share3')) track('segell_share3', 'Segell Encomanadís');
+    save();
+    document.querySelectorAll('.share-prog').forEach(el => { el.outerHTML = shareProgress(); });
+  }
+  // Repte d'un amic acceptat: has acabat el repte del dia que t'havien enviat
+  function markAccepted() {
+    const ch = activeChallenge();
+    if (!ch || ch.day !== state.dayKey || (!ch.uid && ch.total == null)) return;
+    store.accepted[ch.day + '|' + (ch.uid || 'p' + ch.total)] = 1;
+    if (Object.keys(store.accepted).length >= 5) unlock('duel5');
+  }
   const achById = id => ACH.find(a => a.id === id);
 
   function unlock(id) {
@@ -374,6 +395,7 @@
     if (rc.gauss >= 1) unlock('gauss');
     if (rc.gauss >= 5) unlock('gauss5');
     if (SV.list.every(sv => rc[sv.key] > 0)) unlock('all');
+    markAccepted();
     state.quiet = false;
     save();
   }
@@ -666,8 +688,9 @@
   }
 
   function shareOut(text, url, copied) {
-    if (navigator.share) navigator.share({ title: 'combina ≈', text: text, url: url }).catch(() => {});
-    else if (navigator.clipboard) navigator.clipboard.writeText(text + '\n' + url).then(() => toast(copied), () => toast(url));
+    const done = () => { if (day().finished) markShared(); };
+    if (navigator.share) navigator.share({ title: 'combina ≈', text: text, url: url }).then(done, () => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(text + '\n' + url).then(() => { toast(copied); done(); }, () => toast(url));
     else toast(url);
   }
 
@@ -1370,6 +1393,14 @@
       cheer: 'Has arribat al cim. Demà toca defensar la corona.' }
   };
 
+  // Picada d'ullet dels dies assenyalats (C.dayNotes): una sola línia, i una frase més si has encertat el N5
+  function dayNoteHTML(d) {
+    const n = !state.practice && C.dayNotes && C.dayNotes[state.dayKey];
+    if (!n) return '';
+    const L5 = (d.levels || [])[4], hit = n.hit && L5 && L5.exact;
+    return `<p class="day-note">${esc(n.text)}${hit ? ` <b class="gold">${esc(n.hit)}</b>` : ''}</p>`;
+  }
+
   function sageWordsHTML(r, total) {
     const w = SAGE_WORDS[r.key];
     const next = SV.list[r.n];   // rang següent (si n'hi ha)
@@ -1542,10 +1573,11 @@
             <div><p class="kicker" style="color:${r.color}">Rang ${r.n} · ${r.colorName}</p><h1 class="res-name">${r.name}</h1></div>
           </div>
           <div class="res-actions">
-            ${bragCard(total) || `<button type="button" class="btn btn-gold" data-action="share">${ICON.share}Comparteix el teu resultat</button>`}
+            ${bragCard(total) || plainShare()}
             ${nameCard(total)}
             <button type="button" class="btn-text" data-go="desglos">Com ho has resolt? <span aria-hidden="true">→</span></button>
           </div>
+          ${dayNoteHTML(d)}
           ${sageWordsHTML(r, total)}
         </div>
         <div>
@@ -1601,7 +1633,17 @@
         <p class="share-lead">${lead}</p>
         <p class="small">Els teus amics podran igualar-te?</p>
         <button type="button" class="btn btn-primary btn-sm" data-action="share">${ICON.share}Comparteix</button>
+        ${shareProgress()}
       </div>`;
+  }
+  function plainShare() {
+    return `<button type="button" class="btn btn-gold" data-action="share">${ICON.share}Comparteix el teu resultat</button>${shareProgress()}`;
+  }
+  // Progrés cap al segell «Encomanadís» (només mentre no el tens)
+  function shareProgress() {
+    if (state.practice || store.ach.share3) return '';
+    const n = Math.min(3, Object.keys(store.shared).length);
+    return `<p class="share-prog small muted"><b class="gold">↗³</b> Encomanadís · ${n} de 3 dies</p>`;
   }
 
   // Targeta d'emojis: es copia al porta-retalls i, al mòbil, s'obre el menú de compartir
@@ -1755,7 +1797,7 @@
       const slot = document.getElementById('dist-slot');
       if (slot && state.screen === 'resultat') { slot.outerHTML = distCard(); prepareCard(); }
       const bs = document.getElementById('brag-slot');
-      if (bs && state.screen === 'resultat') { const t = totalOf(day()); bs.outerHTML = bragCard(t) || `<button type="button" class="btn btn-gold" data-action="share">${ICON.share}Comparteix el teu resultat</button>`; }
+      if (bs && state.screen === 'resultat') { const t = totalOf(day()); bs.outerHTML = bragCard(t) || plainShare(); }
     }).catch(e => { state.dist = { key, at: Date.now(), data: null }; console.warn('Distribució no disponible', e); });
   }
 
@@ -1901,10 +1943,10 @@
       track('resultat_compartit', 'Resultat compartit');
       copyMessage();   // per si l'app triada només agafa la imatge (Instagram): el text queda copiat
       // title buit: a l'iPhone, segons alguns desenvolupadors, ajuda les apps que reben la imatge (no documentat per Apple)
-      navigator.share({ files: [c.file], title: '', text: shareMessage() }).catch(err => {
+      navigator.share({ files: [c.file], title: '', text: shareMessage() }).then(markShared, err => {
         if (err && err.name === 'AbortError') return;
         // Alguns navegadors no deixen compartir fitxers amb text: com a mínim el missatge amb l'enllaç
-        if (navigator.share) navigator.share({ text: shareMessage() }).catch(() => {});
+        if (navigator.share) navigator.share({ text: shareMessage() }).then(markShared, () => {});
       });
       return;
     }
@@ -1931,6 +1973,7 @@
     const c = state.card;
     if (!c || !c.url) return;
     track('targeta_descarregada', 'Targeta descarregada');
+    markShared();
     const a = document.createElement('a');
     a.href = c.url; a.download = c.name;
     document.body.appendChild(a); a.click(); a.remove();
@@ -2682,7 +2725,7 @@
       case 'pause': state.flash++; go('avui'); break;
       case 'contact-send': sendContact(); break;
       case 'share': shareResult(); break;
-      case 'copy-msg': copyMessage().then(ok => { t.textContent = ok ? 'Missatge copiat ✓' : 'No s’ha pogut copiar'; }); break;
+      case 'copy-msg': copyMessage().then(ok => { t.textContent = ok ? 'Missatge copiat ✓' : 'No s’ha pogut copiar'; if (ok) markShared(); }); break;
       case 'card-download': cardDownload(); break;
       case 'profile': profileModal(); break;
       case 'sound':
