@@ -2172,7 +2172,7 @@
           <button type="button" class="btn btn-ghost btn-sm" data-action="challenge">${ICON.share}Comparteix el teu resultat!</button>
         </div>
         ${saveCard('Inicia sessió amb Google per aparèixer al rànquing i no perdre el teu progrés.')}
-        ${state.rankTab === 'day' ? statsSlot() : periodLine(state.rankTab)}
+        ${state.rankTab === 'day' ? statsSlot() : ''}
         <div id="rank-body"><p class="muted center pad">Carregant…</p></div>`;
     }
     return `<section class="screen ranquing">
@@ -2180,6 +2180,7 @@
       <p class="kicker">Repte nº ${state.puzzle.number}</p>
       <h1 class="title">Rànquing</h1>
       <div role="tablist" class="tabs">${tabs}</div>
+      ${B.enabled && state.rankTab !== 'day' ? periodLine(state.rankTab) + '<div id="podium-slot"></div>' : ''}
       ${body}
     </section>`;
   }
@@ -2263,7 +2264,10 @@
     p.then(res => {
       if (state.screen !== 'ranquing' || state.rankTab !== tab || state.rankScope !== scope) return;
       const box = document.getElementById('rank-body');
-      if (box) box.innerHTML = prevPodiumHTML(res.prev, tab) + (res.prev && res.prev.length >= 3 && !(res.rows || []).length
+      // El podi va a dalt de tot (sota les pestanyes), perquè al mòbil es vegi a la primera pantalla
+      const slot = document.getElementById('podium-slot'), rows = res.rows || [];
+      if (slot) slot.innerHTML = rows.length >= 3 ? (tab === 'week' ? medalPodiumHTML(rows) : podiumHTML(rows)) : prevPodiumHTML(res.prev, tab);
+      if (box) box.innerHTML = (res.prev && res.prev.length >= 3 && !(res.rows || []).length
         ? `<p class="muted center pad">${tab === 'week' ? 'Setmana nova' : 'Mes nou'}: tothom torna a començar de zero. Sigues el primer!</p>`
         : rankHTML(res.rows || [], tab, res.counts));
     }).catch(err => {
@@ -2331,7 +2335,7 @@
         <span class="pts">${r.total}</span>
       </li>`;
     }).join('');
-    return dist + (tab === 'day' ? '' : tab === 'week' ? medalPodiumHTML(rows) : podiumHTML(rows)) + `<ol class="rank-list">${list}</ol>`;
+    return dist + `<ol class="rank-list">${list}</ol>`;
   }
 
   /* Podi de la setmana i del mes: tres prismes amb la medalla del seu símbol.
