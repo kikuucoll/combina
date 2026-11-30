@@ -356,6 +356,7 @@
   function markShared() {
     if (state.practice || store.shared[state.dayKey]) return;
     store.shared[state.dayKey] = 1;
+    track('compartit_confirmat', 'Compartició confirmada');   // el menú del mòbil no s'ha cancel·lat (o descàrrega/còpia)
     if (Object.keys(store.shared).length >= 3 && unlock('share3')) track('segell_share3', 'Segell Encomanadís');
     save();
     document.querySelectorAll('.share-prog').forEach(el => { el.outerHTML = shareProgress(); });
@@ -663,7 +664,19 @@
     if (ch.uid && !store.friends[ch.uid] && Object.keys(store.friends).length < 60) store.friends[ch.uid] = d;
     save();
     try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* ignora */ }
-    track('repte-amic-obert', 'Enllaç de repte obert');
+    trackSoon('repte-amic-obert', 'Enllaç de repte obert');
+  }
+
+  // D'on ve la visita: ?ref=share|repte|ig|fb|aula|premsa... → esdeveniment anònim «arribada_<ref>» i es treu de l'adreça.
+  // Serveix per saber quines comparticions i quins canals porten gent (abans no es podia mesurar).
+  function readRef() {
+    let q;
+    try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    const ref = q.get('ref');
+    if (!ref || !/^[a-z0-9_-]{1,20}$/i.test(ref)) return;
+    trackSoon('arribada_' + ref.toLowerCase(), 'Arribada per enllaç: ' + ref.toLowerCase());
+    if (q.get('r')) return;   // readChallenge ja neteja l'adreça
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* ignora */ }
   }
 
   // Completa el nom, l'avatar i la puntuació de qui ha enviat el repte
@@ -711,10 +724,12 @@
       <button type="button" class="btn btn-ghost btn-sm" data-action="challenge">${ICON.share}Comparteix</button></div>`;
   }
 
-  function challengeURL() {
+  // ref: d'on surt l'enllaç (share, repte...). Qui l'obre genera l'esdeveniment anònim «arribada_<ref>» (readRef) i prou.
+  function challengeURL(ref) {
     const d = day(), p = new URLSearchParams({ r: String(P.challengeNumber(state.dayKey)) });
     if (B.user) p.set('de', B.user.uid);
     else if (d.finished) p.set('p', String(totalOf(d)));
+    if (ref) p.set('ref', ref);
     return location.origin + location.pathname + '?' + p.toString();
   }
 
@@ -730,7 +745,7 @@
     const text = d.finished ? `He fet ${totalOf(d)} punts al repte nº ${n} de combina ≈. Em pots superar?`
       : `T'atreveixes amb el repte nº ${n} de combina ≈? Cinc nivells de càlcul, un repte cada dia.`;
     track('repte-amic-enviat', 'Repte a un amic');
-    shareOut(text, challengeURL(), 'Enllaç de repte copiat. Envia’l a qui vulguis!');
+    shareOut(text, challengeURL('repte'), 'Enllaç de repte copiat. Envia’l a qui vulguis!');
   }
 
   /* ================= Convidats: el nom al rànquing sense compte ================= */
@@ -1177,6 +1192,11 @@
   // Només una vegada per sessió (per no inflar els recomptes amb repeticions)
   const tracked = new Set();
   function trackOnce(name, title) { if (tracked.has(name)) return; tracked.add(name); track(name, title); }
+  // En arrencar, GoatCounter (script async) pot no estar carregat encara: reintenta fins a 5 s
+  function trackSoon(name, title, n) {
+    if (window.goatcounter && window.goatcounter.count) return track(name, title);
+    if ((n || 0) < 10) setTimeout(() => trackSoon(name, title, (n || 0) + 1), 500);
+  }
   // Embut del tutorial: només per als qui el fan per primer cop
   function tutTrack(what, title) {
     if (store.seenHelp) return;
@@ -1662,6 +1682,7 @@
     trackOnce('brag_vist', 'Targeta de bon resultat vista');
     return `<div class="card notice share-card" id="brag-slot">
         <p class="share-lead">${lead}</p>
+        <p class="share-marks" aria-hidden="true">${marksOf(day())}</p>
         <p class="small">Els teus amics podran igualar-te?</p>
         <button type="button" class="btn btn-primary btn-sm" data-action="share">${ICON.share}Comparteix</button>
         ${shareProgress()}
@@ -1677,15 +1698,18 @@
     return `<p class="share-prog small muted"><b class="gold">↗³</b> Encomanadís · ${n} de 3 dies</p>`;
   }
 
+  // Un emoji per nivell: ⭐ totes les xifres · 🟢 exacte (100) · 🟡 ha puntuat · 🔴 0 punts
+  function marksOf(d) {
+    return state.puzzle.levels.map((L, i) => {
+      const st = d.levels[i], p = st ? st.points : 0;
+      return st && st.star ? '⭐' : p >= LEVEL_MAX ? '🟢' : p > 0 ? '🟡' : '🔴';
+    }).join('');
+  }
   // Targeta d'emojis: es copia al porta-retalls i, al mòbil, s'obre el menú de compartir
   function shareText() {
     const d = day(), total = totalOf(d), r = SV.rankFor(total);
     // ⭐ totes les xifres · 🟢 exacte (100) · 🟡 ha puntuat · 🔴 0 punts
-    const marks = state.puzzle.levels.map((L, i) => {
-      const st = d.levels[i], p = st ? st.points : 0;
-      return st && st.star ? '⭐' : p >= LEVEL_MAX ? '🟢' : p > 0 ? '🟡' : '🔴';
-    }).join('');
-    const s = streak();
+    const marks = marksOf(d), s = streak();
     return `combina ≈ nº ${state.puzzle.number}\n${marks}\n${total}/${maxTotal()} · ${r.name}${s > 1 ? ` · 🔥${s}` : ''}`;
   }
 
@@ -1959,7 +1983,7 @@
     const t = totalOf(day());
     // Crida a igualar (no a superar): convida sense humiliar, i qui rep el missatge té un objectiu concret
     const b = bragInfo(t), hook = b ? `He fet ${t} punts al combina ≈ d’avui. Podràs igualar-me?\n\n` : '';
-    return hook + shareText() + '\n' + challengeURL();
+    return hook + shareText() + '\n' + challengeURL('share');
   }
   function copyMessage() {
     try { if (navigator.clipboard) return navigator.clipboard.writeText(shareMessage()).then(() => true, () => false); } catch (e) { /* sense porta-retalls */ }
@@ -3023,6 +3047,7 @@
   }
 
   applyFreezes();
+  readRef();
   readChallenge();
   loadChallenger();
 

@@ -1073,6 +1073,7 @@ html, body, button, a, .tile, .key { touch-action: manipulation; }
 .share-card { gap: 4px; }
 .share-lead, .share-card .share-lead { margin: 0; color: var(--gold-t); font-size: 18px; font-weight: 700; line-height: 1.25; }
 .share-card .btn { margin-top: 8px; }
+.share-marks, .share-card .share-marks { font-size: 20px; letter-spacing: 3px; line-height: 1.2; margin: 2px 0 0; }
 .name-card { gap: 4px; }
 .name-card > p.small { color: var(--muted); margin: 0; line-height: 1.45; }
 .name-card .name-row { margin-top: 8px; }
