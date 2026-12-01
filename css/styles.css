@@ -442,6 +442,9 @@ button.chip:hover { border-color: #4A525E; }
 .who { flex: 1; min-width: 0; }
 .who b { display: block; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who small { display: block; font-size: 11px; color: var(--muted); }
+.who .rk-stars { white-space: nowrap; margin-left: 4px; letter-spacing: 1px; }
+.who .rk-stars i { font-style: normal; color: rgba(236, 232, 223, .22); }
+.who .rk-stars i.on { color: var(--gold, #E6B85C); }
 .pts { font-family: var(--mono); font-size: 15px; font-weight: 600; }
 .notice { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

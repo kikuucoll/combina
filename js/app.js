@@ -2352,10 +2352,14 @@
       const s = tab === 'day' ? SV.rankFor(r.total) : null;
       const ring = s ? `border-color:${s.color};box-shadow:0 0 10px rgba(${s.rgb},.35)` : '';
       const sub = tab === 'day' ? `${s.name} · ${r.exact || 0} exactes` : `${r.days || 0} ${r.days === 1 ? 'dia' : 'dies'}`;
+      // 5 estrelles grises per a tothom; s'omplen les dels nivells fets exactes amb totes les xifres
+      // (les puntuacions antigues, sense el camp, surten totes buides)
+      const sl = Array.isArray(r.stars) ? r.stars : [];
+      const stars = tab === 'day' ? ` <span class="rk-stars" aria-label="${sl.filter(Boolean).length} de 5 estrelles">${[0, 1, 2, 3, 4].map(i => `<i class="${sl[i] ? 'on' : ''}">★</i>`).join('')}</span>` : '';
       return `<li class="rank-row${r.uid === me ? ' me' : ''}">
         <span class="pos">${i + 1}</span>
         ${ringHTML(r.name, r.avatar, '', ring)}
-        <span class="who"><b>${r.uid === me ? 'Tu' : esc(r.name)}</b><small>${esc(sub)}</small></span>
+        <span class="who"><b>${r.uid === me ? 'Tu' : esc(r.name)}</b><small>${esc(sub)}${stars}</small></span>
         <span class="pts">${r.total}</span>
       </li>`;
     }).join('');
@@ -2809,7 +2813,7 @@
     const d = day();
     if (!d.finished || d.submitted || !B.enabled || !B.user) return;
     B.submitDay(state.dayKey, {
-      total: totalOf(d), exact: exactOf(d),
+      total: totalOf(d), exact: exactOf(d), stars: state.puzzle.levels.map((_, i) => !!(d.levels[i] && d.levels[i].done && d.levels[i].exact && d.levels[i].star)),
       levels: state.puzzle.levels.map((_, i) => (d.levels[i] ? d.levels[i].points : 0)),
       // Expressions enviades, per poder-les revisar (i, en un futur, recalcular-les al servidor)
       exprs: state.puzzle.levels.map((_, i) => exprText(d.levels[i] && d.levels[i].tokens))

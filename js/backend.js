@@ -195,7 +195,7 @@
           if (p.avatar) user.avatar = p.avatar;
           tx.set(scoreRef, {
             name: user.name, avatar: user.avatar || '', total: result.total, exact: result.exact,
-            levels: result.levels, at: ts()
+            stars: result.stars || [false, false, false, false, false], levels: result.levels, at: ts()
           });
           // Setmana (de dilluns) i mes del repte: si n'ha començat un de nou, la suma torna a zero
           var wk = Backend.weekOf(dayKey), mo = Backend.monthOf(dayKey);
