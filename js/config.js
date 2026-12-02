@@ -22,6 +22,7 @@ window.COMBINA_CONFIG = {
   // perfil de cada jugador (players.wkSum / moSum). Els períodes començats abans se sumen dia a dia.
   periodsFrom: '2026-11-30',
   dayNotes: {
+    '2026-12-02': { text: 'Ahir només 1 jugador va clavar el nivell 5.', hit: 'Avui, tu sí.' },
   },
   // A partir d'aquest repte, el nivell 5 és més difícil: 6 xifres (1–20), objectiu 151–300,
   // la solució prevista combina + − × ÷ i només 6–12 combinacions de xifres hi arriben exactes.

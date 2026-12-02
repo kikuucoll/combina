@@ -1278,7 +1278,48 @@
     save();
     if (away) return go(last ? 'resultat' : 'avui');
     levelFlash(i, st, last);
+    if (i === 4 && st.exact) confetti();
   }
+
+  // Explosió de confeti (N5 exacte): una corona curta al voltant del número de punts (+100).
+  // Neix a la vora del número (no el tapa), s'apaga en allunyar-se'n i no arriba als botons.
+  function confetti() {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const anchor = document.querySelector('.lvl-flash .lf-pts') || document.querySelector('.target-num');
+    const W = innerWidth, H = innerHeight;
+    const ar = anchor ? anchor.getBoundingClientRect() : { left: W / 2 - 60, right: W / 2 + 60, top: H * .35, bottom: H * .45 };
+    const cx = (ar.left + ar.right) / 2, cy = (ar.top + ar.bottom) / 2;
+    const r0x = (ar.right - ar.left) / 2 * .8, r0y = (ar.bottom - ar.top) / 2 * .75;
+    const rx = Math.min(W * .48, 190), ry = 150;
+    const cv = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = W * dpr; cv.height = H * dpr;
+    cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999';
+    document.body.appendChild(cv);
+    const g = cv.getContext('2d'); g.scale(dpr, dpr);
+    const cols = ['#FFC93C', '#FF6B6B', '#4DABF7', '#51CF66', '#CC5DE8', '#FF922B', '#22B8CF', '#F06595', '#E6B85C', '#ECE8DF'];
+    const ps = [];
+    for (let k = 0; k < 150; k++) {
+      const a = Math.random() * Math.PI * 2, v = 2.5 + Math.random() * 5.5;
+      ps.push({ x: cx + Math.cos(a) * r0x, y: cy + Math.sin(a) * r0y, vx: Math.cos(a) * v * 1.25, vy: Math.sin(a) * v - .8,
+        w: 3.5 + Math.random() * 4, h: 6 + Math.random() * 5, r: Math.random() * 6.3, vr: (Math.random() - .5) * .35,
+        c: cols[k % cols.length], f: Math.random() * 6.3 });
+    }
+    const life = 1700, t0 = performance.now();
+    (function frame(t) {
+      const age = t - t0, fade = Math.max(0, Math.min(1, (life - age) / 500));
+      g.clearRect(0, 0, W, H);
+      for (const p of ps) {
+        p.vy += .06; p.vx *= .955; p.vy *= .955; p.x += p.vx; p.y += p.vy; p.r += p.vr; p.f += .2;
+        const dd = Math.hypot((p.x - cx) / rx, (p.y - cy) / ry);
+        g.globalAlpha = fade * Math.max(0, 1 - Math.max(0, dd - .55) / .45);
+        if (g.globalAlpha <= 0) continue;
+        g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.scale(1, Math.cos(p.f));
+        g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); g.restore();
+      }
+      if (age < life) requestAnimationFrame(frame); else cv.remove();
+    })(t0);
+  }
+  window.combinaConfeti = confetti;
 
   /* Repte diari: entre nivells només se sumen els punts (≈1,5 s) i es passa al següent.
    * La correcció pas a pas queda per al final, a «Com ho has resolt». */
@@ -1290,6 +1331,9 @@
       : st.points >= 80 ? 'Molt a prop' : st.points > 0 ? (st.timeout ? 'Temps esgotat · cada intent suma' : 'Cada intent suma')
       : st.timeout ? 'Temps esgotat' : 'Aquesta no t’ha sortit';
     const nextL = !last && state.puzzle.levels[i + 1];
+    // Frase del dia (C.dayNotes) al costat del +100 i el confeti, només si el N5 és exacte
+    const dn = last && st.exact && !state.practice && C.dayNotes && C.dayNotes[state.dayKey];
+    const note = dn && dn.hit ? dn : null;
     view.querySelectorAll('.tile, .key').forEach(b => { b.disabled = true; });
     const el = document.createElement('div');
     el.className = 'lvl-flash' + (st.exact ? ' exact' : '');
@@ -1300,6 +1344,7 @@
         <p class="lf-msg">${esc(msg)}</p>
         <p class="lf-total">Total <b id="lf-total">${prev}</b><small> / ${maxTotal()}</small></p>
         <p class="lf-next">${last ? 'Repte completat!' : `Nivell ${i + 2} · ${nextL.count} xifres · ${secsFor(i + 1)} s`}</p>
+        ${note ? `<p class="lf-note">${esc(note.text)} <b class="gold">${esc(note.hit)}</b></p>` : ''}
         ${last || archive() ? '' : '<button type="button" class="btn-text lf-pause" data-action="pause">Fes una pausa</button>'}
       </div>`;
     view.appendChild(el);
@@ -1315,7 +1360,7 @@
     setTimeout(() => {
       if (tok !== state.flash || state.screen !== 'joc' || !el.isConnected) return;
       if (last) go(archive() ? 'desglos' : 'resultat'); else beginLevel(i + 1);
-    }, reduceMotion ? 1200 : (last ? 1500 : 1700));
+    }, note ? 4200 : reduceMotion ? 1200 : (last ? 1500 : 1700));
   }
   state.flash = 0;
 
@@ -1448,8 +1493,10 @@
   function dayNoteHTML(d) {
     const n = !state.practice && C.dayNotes && C.dayNotes[state.dayKey];
     if (!n) return '';
-    const L5 = (d.levels || [])[4], hit = n.hit && L5 && L5.exact;
-    return `<p class="day-note">${esc(n.text)}${hit ? ` <b class="gold">${esc(n.hit)}</b>` : ''}</p>`;
+    // Qui ha encertat el N5 ja l'ha vista amb el +100 i el confeti: aquí només la resta
+    const L5 = (d.levels || [])[4];
+    if (n.hit && L5 && L5.exact) return '';
+    return `<p class="day-note">${esc(n.text)}</p>`;
   }
 
   function sageWordsHTML(r, total) {
@@ -1624,7 +1671,7 @@
             <div><p class="kicker" style="color:${r.color}">Rang ${r.n} · ${r.colorName}</p><h1 class="res-name">${r.name}</h1></div>
           </div>
           <div class="res-actions">
-            ${bragCard(total) || plainShare()}
+            ${bragCard(total) || lowCard()}
             ${nameCard(total)}
             <button type="button" class="btn-text" data-go="desglos">Com ho has resolt? <span aria-hidden="true">→</span></button>
           </div>
@@ -1673,19 +1720,31 @@
     const b = bragInfo(total);
     if (!b) return '';
     // Com el requadre de «Continua amb Google» del rànquing: una frase i un sol botó (l'estratègia de Wordle)
+    // good = 350–429, o 430+ quan les dades del dia diuen que és per sota de la mitjana
     const I = b.I, lead = {
       perfect: 'Dia perfecte.',
-      top: `Ets al ${I ? Math.max(1, 100 - I.pct) : 10} % millor d’avui.`,
+      top: `Ets del ${I ? Math.max(1, 100 - I.pct) : 10} % millor d’avui.`,
       above: 'Estàs per sobre de la mitjana.',
-      good: 'Molt bon resultat.'
+      good: 'Un resultat de categoria!'
     }[b.kind];
     trackOnce('brag_vist', 'Targeta de bon resultat vista');
     return `<div class="card notice share-card" id="brag-slot">
         <p class="share-lead">${lead}</p>
         <p class="share-marks" aria-hidden="true">${marksOf(day())}</p>
-        <p class="small">Els teus amics podran igualar-te?</p>
+        <p class="small">Fes que tothom ho sàpiga!</p>
         <button type="button" class="btn btn-primary btn-sm" data-action="share">${ICON.share}Comparteix</button>
         ${shareProgress()}
+      </div>`;
+  }
+  // Per sota de 350: un ànim i una crida a entrenar amb els reptes anteriors (compartir queda com a enllaç discret)
+  function lowCard() {
+    if (state.practice) return plainShare();
+    return `<div class="card notice share-card" id="brag-slot">
+        <p class="share-lead">Ben jugat!</p>
+        <p class="share-marks" aria-hidden="true">${marksOf(day())}</p>
+        <p class="small">Entrena amb els reptes dels dies anteriors. Cada partida et fa més àgil.</p>
+        <button type="button" class="btn btn-primary btn-sm" data-go="arxiu">Entrena amb reptes anteriors <span aria-hidden="true">→</span></button>
+        <button type="button" class="btn-text" data-action="share">${ICON.share}Comparteix el resultat</button>
       </div>`;
   }
   function plainShare() {
@@ -1852,7 +1911,7 @@
       const slot = document.getElementById('dist-slot');
       if (slot && state.screen === 'resultat') { slot.outerHTML = distCard(); prepareCard(); }
       const bs = document.getElementById('brag-slot');
-      if (bs && state.screen === 'resultat') { const t = totalOf(day()); bs.outerHTML = bragCard(t) || plainShare(); }
+      if (bs && state.screen === 'resultat') { const t = totalOf(day()); bs.outerHTML = bragCard(t) || lowCard(); }
     }).catch(e => { state.dist = { key, at: Date.now(), data: null }; console.warn('Distribució no disponible', e); });
   }
 

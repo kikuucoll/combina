@@ -798,6 +798,8 @@ button.chip:hover { border-color: #4A525E; }
 .lf-total { font-family: var(--mono); font-size: 14px; color: var(--muted); margin-top: 6px; }
 .lf-total b { color: var(--chalk); font-size: 18px; }
 .lf-next { font-family: var(--mono); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--faint); margin-top: 10px; }
+.lf-note { max-width: 280px; margin-top: 18px; font-size: 14px; line-height: 1.45; color: var(--muted); animation: fadeIn .5s ease .7s both; }
+.lf-note b { display: block; margin-top: 3px; font-weight: 600; }
 .lf-pause { margin-top: 4px; font-size: 13px; }
 
 /* Correcció del mode aula: el botó de continuar sempre a la vista */
