@@ -1878,6 +1878,8 @@
       state.stats = { key: k, at: Date.now(), data };
       const slot = document.getElementById('stats-slot');
       if (slot) slot.innerHTML = statsLine();
+      const dist = document.getElementById('rank-dist');
+      if (dist && dist.innerHTML && state.drawDist) dist.innerHTML = state.drawDist();
     }).catch(e => { state.stats = { key: k, at: Date.now(), data: null }; console.warn('Recompte no disponible', e); });
   }
 
@@ -2213,7 +2215,7 @@
   function screenRanquing() {
     const tabs = [['day', 'Avui'], ['week', 'Setmana'], ['month', 'Mes']].map(([id, label]) =>
       `<button type="button" role="tab" aria-selected="${state.rankTab === id}" class="tab${state.rankTab === id ? ' on' : ''}" data-tab="${id}">${label}</button>`).join('');
-    let body;
+    let body, fig = '';
     if (!B.enabled) {
       const played = Object.keys(store.days).filter(k => store.days[k].finished);
       const sum = played.reduce((s, k) => s + store.days[k].total, 0);
@@ -2231,22 +2233,49 @@
     } else {
       const nf = friendUids().length;
       const seg = (id, label) => `<button type="button" class="${state.rankScope === id ? 'on' : ''}" data-scope="${id}" aria-pressed="${state.rankScope === id}">${label}</button>`;
+      fig = (state.rankTab === 'day' ? `<div class="rk-fig">${statsSlot()}<div id="rank-dist"></div></div>` : periodLine(state.rankTab) + '<div id="podium-slot"></div>')
+        + myScoreHTML()
+        + saveCard('Inicia sessió amb Google per aparèixer al rànquing i no perdre el teu progrés.');
       body = `<div class="scope">
           <div class="seg" role="group" aria-label="Qui surt al rànquing">${seg('all', 'Tothom')}${seg('friends', 'Amics' + (nf ? ' · ' + nf : ''))}</div>
           <button type="button" class="btn btn-ghost btn-sm" data-action="challenge">${ICON.share}Comparteix el teu resultat!</button>
         </div>
-        ${saveCard('Inicia sessió amb Google per aparèixer al rànquing i no perdre el teu progrés.')}
-        ${state.rankTab === 'day' ? statsSlot() : ''}
         <div id="rank-body"><p class="muted center pad">Carregant…</p></div>`;
     }
+    // Ordinador: meitat esquerra fixa (títol, pestanyes i figura) i meitat dreta amb la llista.
+    // Mòbil i tauleta: les meitats no fan caixa i l'ordre dels blocs el posa css/ofici.css
     return `<section class="screen ranquing">
       ${header()}
-      <p class="kicker">Repte nº ${state.puzzle.number}</p>
-      <h1 class="title">Rànquing</h1>
-      <div role="tablist" class="tabs">${tabs}</div>
-      ${B.enabled && state.rankTab !== 'day' ? periodLine(state.rankTab) + '<div id="podium-slot"></div>' : ''}
-      ${body}
+      <div class="rk-left">
+        <p class="kicker">Repte nº ${state.puzzle.number}</p>
+        <h1 class="title">Rànquing</h1>
+        <div role="tablist" class="tabs">${tabs}</div>
+        ${fig}
+      </div>
+      <div class="rk-right">${body}</div>
     </section>`;
+  }
+
+  // Ordinador, sota la figura: els teus cinc nivells d'avui i el botó de compartir.
+  // Surt de la partida desada en aquest aparell: ni consultes noves ni cal sessió iniciada
+  function myScoreHTML() {
+    const d = day();
+    const cells = state.puzzle.levels.map((_, i) => {
+      const l = d.levels[i], done = l && l.done;
+      const [cls, txt, label] = !done ? ['', '·', 'per jugar']
+        : l.exact && l.star ? ['star', '★', 'exacte amb totes les xifres']
+        : l.exact ? ['exact', '=', 'exacte']
+        : ['near', l.points, 'aproximat, ' + l.points + ' punts'];
+      return `<li class="${cls}" title="Nivell ${i + 1}: ${label}"><span aria-hidden="true">${txt}</span><span class="sr-only">Nivell ${i + 1}: ${label}</span></li>`;
+    }).join('');
+    const share = `data-action="challenge">${ICON.share}`;
+    return `<div class="rk-me">
+      <div class="rk-me-head"><span>La teva puntuació d'avui</span><b>${totalOf(d)}<small> / ${maxTotal()}</small></b></div>
+      <ol class="rk-cells">${cells}</ol>
+      <div class="rk-me-cta">${d.finished
+        ? `<button type="button" class="btn btn-primary" ${share}Comparteix el teu resultat!</button>`
+        : `<button type="button" class="btn btn-primary" data-go="avui">Juga el repte d'avui</button><button type="button" class="btn btn-ghost" ${share}Comparteix el repte</button>`}</div>
+    </div>`;
   }
 
   // Amics: qui t'ha enviat un enllaç de repte (i tu mateix, si has iniciat la sessió)
@@ -2276,6 +2305,7 @@
     try { localStorage.setItem(RANK_KEY, JSON.stringify(all)); } catch (e) { /* ignora */ }
   }
 
+  function hideFig() { ['rank-dist', 'podium-slot'].forEach(id => { const el = document.getElementById(id); if (el) el.hidden = true; }); }
   function loadRanking() {
     if (!B.enabled) return;
     const tab = state.rankTab, scope = state.rankScope;
@@ -2283,6 +2313,7 @@
     if (scope === 'friends') {
       uids = friendUids();
       if (!uids.length) {
+        hideFig();
         const box = document.getElementById('rank-body');
         if (box) box.innerHTML = `<div class="card notice center-notice"><p><b>Encara no tens amics al rànquing.</b></p>
           <p class="muted small">Envia el teu enllaç de repte: quan un amic l'obri, us podreu comparar aquí. Demana-li que te n'enviï un a tu també!</p>
@@ -2330,11 +2361,19 @@
       const box = document.getElementById('rank-body');
       // El podi va a dalt de tot (sota les pestanyes), perquè al mòbil es vegi a la primera pantalla
       const slot = document.getElementById('podium-slot'), rows = res.rows || [];
-      if (slot) slot.innerHTML = rows.length >= 3 ? (tab === 'week' ? medalPodiumHTML(rows) : podiumHTML(rows)) : prevPodiumHTML(res.prev, tab);
+      if (slot) {
+        slot.innerHTML = rows.length >= 3 ? (tab === 'week' ? medalPodiumHTML(rows) : podiumHTML(rows)) : prevPodiumHTML(res.prev, tab);
+        slot.hidden = !slot.innerHTML;   // l'espai es reserva mentre carrega; sense figura, es plega
+      }
       if (box) box.innerHTML = (res.prev && res.prev.length >= 3 && !(res.rows || []).length
         ? `<p class="muted center pad">${tab === 'week' ? 'Setmana nova' : 'Mes nou'}: tothom torna a començar de zero. Sigues el primer!</p>`
-        : rankHTML(res.rows || [], tab, res.counts));
+        : rankHTML(rows, tab));
+      const dist = document.getElementById('rank-dist');
+      // loadStats la torna a pintar quan arriba la mitjana exacta del dia
+      state.drawDist = () => rows.length ? distHTML(rows, res.counts) : '';
+      if (dist) { dist.innerHTML = state.drawDist(); dist.hidden = !dist.innerHTML; }
     }).catch(err => {
+      hideFig();
       const box = document.getElementById('rank-body');
       if (box) box.innerHTML = `<p class="muted center pad">No s'ha pogut carregar el rànquing (${esc(err.message)}).</p>`;
     });
@@ -2357,41 +2396,49 @@
     return tab === 'week' ? medalPodiumHTML(prev, 'Podi de la setmana passada') : podiumHTML(prev, 'Podi del mes passat');
   }
 
-  function rankHTML(rows, tab, totals) {
+  // Jugadors per savi: els recomptes del servidor (tothom) o, si no n'hi ha, els de la llista
+  function sageCounts(rows, totals) {
+    return totals && totals.length === SV.list.length ? totals : SV.list.map(s => rows.filter(r => SV.rankFor(r.total).key === s.key).length);
+  }
+
+  // Barres dels savis amb la campana de Gauss a sobre (només «Avui»)
+  function distHTML(rows, totals) {
+    const counts = sageCounts(rows, totals);
+    const max = Math.max.apply(null, counts) || 1, all = counts.reduce((a, c) => a + c, 0) || 1;
+    // --v: proporció de la barra més alta; l'alçada (--bh) la posa el CSS
+    let dist = '<div class="dist" aria-label="Distribució de rangs">' + SV.list.map((s, i) =>
+      `<div><small>${Math.round(counts[i] / all * 100)}%</small><i style="--v:${(counts[i] / max).toFixed(3)};background:${s.color}"></i><small>${s.name}</small></div>`).join('') + '</div>';
+    // Campana de Gauss superposada a les barres: normal ajustada als mateixos recomptes (cada barra = 100 punts),
+    // a la mateixa escala que les barres, amb la mitjana marcada. Sense consultes noves.
+    if (all >= (C.distMin || 20)) {
+      const mids = [50, 150, 250, 350, 450];
+      // Mitjana exacta del recompte del dia (stats: n i suma), si ja s'ha carregat; si no, estimada amb les barres
+      const S = state.stats && state.stats.key === state.dayKey && state.stats.data;
+      const mu = S && S.n > 0 && S.sum ? S.sum / S.n : counts.reduce((a, c, i) => a + c * mids[i], 0) / all;
+      const sd = Math.max(30, Math.sqrt(counts.reduce((a, c, i) => a + c * (mids[i] - mu) * (mids[i] - mu), 0) / all + 100 * 100 / 12));
+      const pdf = v => Math.exp(-0.5 * Math.pow((v - mu) / sd, 2)) / (sd * Math.sqrt(2 * Math.PI));
+      const pts = [];
+      for (let v = 0; v <= 500; v += 5) pts.push(v + ',' + (80 - all * 100 * pdf(v) / max * 56).toFixed(1));
+      dist = `<div class="dist-wrap">${dist}
+        <svg class="dist-bell" viewBox="0 0 500 80" preserveAspectRatio="none" aria-hidden="true">
+          <polyline points="${pts.join(' ')}" fill="none" stroke="#ECE8DF" stroke-opacity=".9" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+          <line x1="${mu.toFixed(1)}" x2="${mu.toFixed(1)}" y1="6" y2="80" stroke="#E6B85C" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+        </svg>
+        <span class="dist-mu" style="left:${(mu / 5).toFixed(1)}%">mitjana ${Math.round(mu)}</span>
+      </div>`;
+    }
+    return dist;
+  }
+
+  function rankHTML(rows, tab) {
     if (!rows.length) return state.rankScope === 'friends'
       ? '<p class="muted center pad">Els teus amics encara no hi tenen cap puntuació.</p>'
       : '<p class="muted center pad">Encara no hi ha cap puntuació. Sigues el primer!</p>';
-    let dist = '';
-    if (tab === 'day') {
-      const counts = totals && totals.length === SV.list.length ? totals : SV.list.map(s => rows.filter(r => SV.rankFor(r.total).key === s.key).length);
-      const max = Math.max.apply(null, counts) || 1, all = counts.reduce((a, c) => a + c, 0) || 1;
-      dist = '<div class="dist" aria-label="Distribució de rangs">' + SV.list.map((s, i) =>
-        `<div><small>${Math.round(counts[i] / all * 100)}%</small><i style="height:${Math.max(4, counts[i] / max * 56)}px;background:${s.color}"></i><small>${s.name}</small></div>`).join('') + '</div>';
-      // Campana de Gauss superposada a les barres: normal ajustada als mateixos recomptes (cada barra = 100 punts),
-      // a la mateixa escala que les barres, amb la mitjana marcada. Sense consultes noves.
-      if (all >= (C.distMin || 20)) {
-        const mids = [50, 150, 250, 350, 450];
-        // Mitjana exacta del recompte del dia (stats: n i suma), si ja s'ha carregat; si no, estimada amb les barres
-        const S = state.stats && state.stats.key === state.dayKey && state.stats.data;
-        const mu = S && S.n > 0 && S.sum ? S.sum / S.n : counts.reduce((a, c, i) => a + c * mids[i], 0) / all;
-        const sd = Math.max(30, Math.sqrt(counts.reduce((a, c, i) => a + c * (mids[i] - mu) * (mids[i] - mu), 0) / all + 100 * 100 / 12));
-        const pdf = v => Math.exp(-0.5 * Math.pow((v - mu) / sd, 2)) / (sd * Math.sqrt(2 * Math.PI));
-        const pts = [];
-        for (let v = 0; v <= 500; v += 5) pts.push(v + ',' + (80 - all * 100 * pdf(v) / max * 56).toFixed(1));
-        dist = `<div class="dist-wrap">${dist}
-          <svg class="dist-bell" viewBox="0 0 500 80" preserveAspectRatio="none" aria-hidden="true">
-            <polyline points="${pts.join(' ')}" fill="none" stroke="#ECE8DF" stroke-opacity=".9" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-            <line x1="${mu.toFixed(1)}" x2="${mu.toFixed(1)}" y1="6" y2="80" stroke="#E6B85C" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
-          </svg>
-          <span class="dist-mu" style="left:${(mu / 5).toFixed(1)}%">mitjana ${Math.round(mu)}</span>
-        </div>`;
-      }
-    }
     const me = B.user && B.user.uid;
-    const list = rows.slice(0, 100).map((r, i) => {
+    const items = rows.slice(0, 100).map((r, i) => {
       const s = tab === 'day' ? SV.rankFor(r.total) : null;
       const ring = s ? `border-color:${s.color};box-shadow:0 0 10px rgba(${s.rgb},.35)` : '';
-      const sub = tab === 'day' ? `${s.name} · ${r.exact || 0} exactes` : `${r.days || 0} ${r.days === 1 ? 'dia' : 'dies'}`;
+      const sub = tab === 'day' ? `${s.name} · ${r.exact || 0} ${r.exact === 1 ? 'exacte' : 'exactes'}` : `${r.days || 0} ${r.days === 1 ? 'dia' : 'dies'}`;
       // 5 estrelles grises per a tothom; s'omplen les dels nivells fets exactes amb totes les xifres
       // (les puntuacions antigues, sense el camp, surten totes buides)
       const sl = Array.isArray(r.stars) ? r.stars : [];
@@ -2400,10 +2447,10 @@
         <span class="pos">${i + 1}</span>
         ${ringHTML(r.name, r.avatar, '', ring)}
         <span class="who"><b>${r.uid === me ? 'Tu' : esc(r.name)}</b><small>${esc(sub)}${stars}</small></span>
-        <span class="pts">${r.total}</span>
+        <span class="pts">${String(r.total).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}</span>
       </li>`;
-    }).join('');
-    return dist + `<ol class="rank-list">${list}</ol>`;
+    });
+    return `<ol class="rank-list">${items.join('')}</ol>`;
   }
 
   /* Podi de la setmana i del mes: tres prismes amb la medalla del seu símbol.
@@ -2413,6 +2460,7 @@
   const PHI = (1 + Math.sqrt(5)) / 2, SQPHI = Math.sqrt(PHI);
   /* Podi de la setmana: només les tres medalles (φ · √2 · √3), sense els prismes, que són del mes.
    * Radis en raó √φ (or R, plata R/√φ, bronze R/φ) i alçades esglaonades en la mateixa raó. */
+  const wideRank = () => matchMedia('(min-width: 1180px)').matches;
   function medalPodiumHTML(rows, caption) {
     if (rows.length < 3) return '';
     const top = rows.slice(0, 3), me = B.user && B.user.uid, f = v => v.toFixed(1);
@@ -2443,7 +2491,7 @@
     });
     return `<figure class="card podium${caption ? ' prev' : ''}" aria-label="${caption ? esc(caption) + '. ' : ''}Podi: 1r ${esc(top[0].name || '')}, ${top[0].total} punts; 2n ${esc(top[1].name || '')}, ${top[1].total}; 3r ${esc(top[2].name || '')}, ${top[2].total}">
       ${caption ? `<figcaption class="kicker pd-cap" aria-hidden="true">${esc(caption)}</figcaption>` : ''}
-      <svg viewBox="0 0 340 204" aria-hidden="true">${out}</svg>
+      <svg class="pd-week" viewBox="${wideRank() ? '0 2 340 195' : '0 0 340 204'}" preserveAspectRatio="xMidYMax meet" aria-hidden="true">${out}</svg>
     </figure>`;
   }
   function podiumHTML(rows, caption) {
@@ -2452,16 +2500,17 @@
     const nm = r => { const n = r.uid === me ? 'Tu' : r.name || '?'; return esc(n.length > 13 ? n.slice(0, 12) + '…' : n); };
     const fmt = v => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
     const f = v => v.toFixed(1);
-    const U = 56, R = 46;
+    // Ordinador: prismes més baixos i separats (mateixes raons), perquè el podi faci l'altura dels altres dos gràfics
+    const wide = wideRank(), U = wide ? 34 : 56, R = 46;
     const M = [
       { col: '#E6B85C', sides: 5, rot: -90, r: R, h: U * PHI, sym: 'φ' },
       { col: '#C9D1DC', sides: 4, rot: -90, r: R / SQPHI, h: U * SQPHI, sym: '√2' },
       { col: '#D08F5C', sides: 3, rot: 90, r: R / PHI, h: U, sym: '√3' }
     ];
-    const gap = M[2].r / PHI, cx = [170, 170 - (M[0].r + gap + M[1].r), 170 + (M[0].r + gap + M[2].r)];
+    const gap = wide ? M[2].r * PHI : M[2].r / PHI, cx = [170, 170 - (M[0].r + gap + M[1].r), 170 + (M[0].r + gap + M[2].r)];
     // Perspectiva real amb una sola càmera (així totes les línies de fuga són coherents):
     // x dreta, y amunt, z cap al fons. Càmera davant del centre, una mica per sobre de l'or.
-    const D = 420, EYE = 130, GROUND = 240, XC = 170, NAMEY = 284;   // càmera allunyada, una mica per sobre de l'or
+    const D = 420, EYE = 130, GROUND = 240, XC = 170, NAMEY = wide ? 290 : 284;   // càmera allunyada, una mica per sobre de l'or
     // Profunditat de cada prisma: la plata i el bronze s'avancen fins que el seu vèrtex interior de baix
     // toca la mateixa línia que la cara de davant de l'or (els tres vèrtexs, alineats a terra)
     const zFront = -M[0].r * Math.cos(Math.PI / M[0].sides);
@@ -2517,12 +2566,12 @@
         <circle cx="${f(mx0)}" cy="${f(my)}" r="${f(mr)}" fill="#0B0E12" stroke="${c}" stroke-opacity=".6"/>
         <text x="${f(mx0)}" y="${f(my + mr * 0.36)}" text-anchor="middle" class="pd-sym" font-size="${(mr * (m.sym.length > 1 ? 0.82 : 1.05)).toFixed(0)}" fill="${c}">${m.sym}</text></g>`;
       g += `<g class="pd-pop" style="animation-delay:${d + .8}s"><text x="${f(mx0)}" y="${NAMEY}" text-anchor="middle" class="pd-nm">${nm(top[i])}</text>
-        <text x="${f(mx0)}" y="${NAMEY + 16}" text-anchor="middle" class="pd-pt" fill="${c}">${fmt(top[i].total)}</text></g>`;
+        <text x="${f(mx0)}" y="${NAMEY + (wide ? 18 : 16)}" text-anchor="middle" class="pd-pt" fill="${c}">${fmt(top[i].total)}</text></g>`;
       out += g;
     });
     return `<figure class="card podium${caption ? ' prev' : ''}" aria-label="${caption ? esc(caption) + '. ' : ''}Podi: 1r ${esc(top[0].name || '')}, ${top[0].total} punts; 2n ${esc(top[1].name || '')}, ${top[1].total}; 3r ${esc(top[2].name || '')}, ${top[2].total}">
       ${caption ? `<figcaption class="kicker pd-cap" aria-hidden="true">${esc(caption)}</figcaption>` : ''}
-      <svg viewBox="0 0 340 312" aria-hidden="true"><defs>${defs}</defs>${out}</svg>
+      <svg class="pd-month" viewBox="${wide ? '-30 52 400 260' : '0 0 340 312'}" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><defs>${defs}</defs>${out}</svg>
     </figure>`;
   }
 
