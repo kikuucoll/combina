@@ -790,6 +790,11 @@ button.chip:hover { border-color: #4A525E; }
   background: rgba(8, 10, 14, .78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   animation: fadeIn .2s ease both;
 }
+/* Exacte als nivells 4 i 5 (js/exacte.js). El vel s'anima a part: així l'objectiu no fa pampallugues quan passa de text a fils */
+.lvl-flash.ex { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
+.lvl-flash.ex::before { content: ''; position: absolute; inset: 0; background: rgba(8, 10, 14, .78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fadeIn .2s ease both; }
+.ex-cv { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ex .lf-card { position: relative; }
 .lf-card { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; animation: pop .35s cubic-bezier(.3, 1.6, .5, 1) both; }
 .lf-pts { font-family: var(--serif); font-size: clamp(64px, 22vw, 110px); font-weight: 500; line-height: 1; letter-spacing: -2px; font-variant-numeric: tabular-nums; }
 .lf-pts.burst { animation: burst .7s cubic-bezier(.3, 1.6, .5, 1); }

@@ -108,6 +108,19 @@
   function scoresOf(dayKey) { return db.collection('days').doc(dayKey).collection('scores'); }
   function withUid(d) { var x = d.data(); x.uid = d.id; return x; }
 
+  /* Ordre dels rànquings: més punts i, si empaten, més estrelles ★ */
+  function starCount(x) { return Array.isArray(x.stars) ? x.stars.filter(Boolean).length : x.stars || 0; }
+  function byRank(a, b) { return b.total - a.total || starCount(b) - starCount(a); }
+  /* Si la llista arriba al límit de 100, l'empat del final pot quedar tallat: es demana sencer per
+   * triar-ne els que tenen més estrelles. Si falla, la llista tal com ha arribat. */
+  function tieGroup(q, field, base) {
+    if (q.docs.length < 100) return Promise.resolve(q.docs);
+    var last = q.docs[q.docs.length - 1].data()[field];
+    return base.where(field, '==', last).limit(200).get().then(function (t) {
+      return q.docs.filter(function (d) { return d.data()[field] !== last; }).concat(t.docs);
+    }, function () { return q.docs; });
+  }
+
   var Backend = {
     get enabled() { return enabled; },
     get user() { return user; },
@@ -186,7 +199,8 @@
       if (!enabled || !user) return Promise.resolve(false);
       var scoreRef = scoresOf(dayKey).doc(user.uid);
       var playerRef = db.collection('players').doc(user.uid);
-      return db.runTransaction(function (tx) {
+      var today = starCount(result);
+      var desa = function (ambEstrelles) { return db.runTransaction(function (tx) {
         return Promise.all([tx.get(scoreRef), tx.get(playerRef)]).then(function (r) {
           if (r[0].exists) return false;
           var p = r[1].exists ? r[1].data() : {};
@@ -203,17 +217,26 @@
           // Quan comença una setmana o un mes nou, l'anterior es guarda a pwk/pmo (per saber qui va
           // acabar al podi encara que ja hagi començat a jugar el període següent)
           var prev = {};
-          if (p.wk && !sameWk) { prev.pwk = p.wk; prev.pwkSum = p.wkSum || 0; }
-          if (p.mo && !sameMo) { prev.pmo = p.mo; prev.pmoSum = p.moSum || 0; }
+          if (p.wk && !sameWk) { prev.pwk = p.wk; prev.pwkSum = p.wkSum || 0; if (ambEstrelles) prev.pwkStars = p.wkStars || 0; }
+          if (p.mo && !sameMo) { prev.pmo = p.mo; prev.pmoSum = p.moSum || 0; if (ambEstrelles) prev.pmoStars = p.moStars || 0; }
           tx.set(playerRef, Object.assign(prev, {
             name: user.name, avatar: user.avatar || '',
             sum: (p.sum || 0) + result.total, days: (p.days || 0) + 1,
             best: Math.max(p.best || 0, result.total), last: dayKey, updatedAt: ts(),
             wk: wk, wkSum: (sameWk ? p.wkSum || 0 : 0) + result.total, wkDays: (sameWk ? p.wkDays || 0 : 0) + 1,
             mo: mo, moSum: (sameMo ? p.moSum || 0 : 0) + result.total, moDays: (sameMo ? p.moDays || 0 : 0) + 1
-          }), { merge: true });
+          }, ambEstrelles ? {
+            // Estrelles del període, per desempatar. Si el perfil encara no les tenia, les del progrés desat
+            wkStars: !sameWk ? today : p.wkStars == null ? Math.max(today, result.wkStars || 0) : p.wkStars + today,
+            moStars: !sameMo ? today : p.moStars == null ? Math.max(today, result.moStars || 0) : p.moStars + today
+          } : {}), { merge: true });
           return true;
         });
+      }); };
+      // El desempat no pot fer perdre mai una puntuació: si les regles no accepten les estrelles, es desa sense
+      return desa(true).catch(function (e) {
+        if (e && e.code === 'permission-denied') return desa(false);
+        throw e;
       });
     },
 
@@ -307,11 +330,12 @@
       if (!enabled) return Promise.resolve([]);
       if (uids) {
         return Promise.all(uids.map(function (u) { return Backend.scoreOf(dayKey, u).catch(function () { return null; }); }))
-          .then(function (l) { return l.filter(Boolean).sort(function (a, b) { return b.total - a.total; }); });
+          .then(function (l) { return l.filter(Boolean).sort(byRank); });
       }
       // Només els 100 que es mostren (cada document és una lectura de la quota)
       return scoresOf(dayKey).orderBy('total', 'desc').limit(100).get()
-        .then(function (q) { return q.docs.map(withUid); });
+        .then(function (q) { return tieGroup(q, 'total', scoresOf(dayKey)); })
+        .then(function (l) { return l.map(withUid).sort(byRank).slice(0, 100); });
     },
 
     /* Rànquing dels últims 7 reptes (suma) */
@@ -321,11 +345,11 @@
         var acc = {};
         lists.forEach(function (list) {
           list.forEach(function (s) {
-            var a = acc[s.uid] || (acc[s.uid] = { uid: s.uid, name: s.name, avatar: s.avatar, total: 0, exact: 0, days: 0 });
-            a.total += s.total; a.exact += s.exact || 0; a.days++;
+            var a = acc[s.uid] || (acc[s.uid] = { uid: s.uid, name: s.name, avatar: s.avatar, total: 0, exact: 0, stars: 0, days: 0 });
+            a.total += s.total; a.exact += s.exact || 0; a.stars += starCount(s); a.days++;
           });
         });
-        return Object.keys(acc).map(function (k) { return acc[k]; }).sort(function (a, b) { return b.total - a.total; });
+        return Object.keys(acc).map(function (k) { return acc[k]; }).sort(byRank);
       });
     },
 
@@ -343,31 +367,33 @@
     period: function (kind, key, uids) {
       if (!enabled) return Promise.resolve([]);
       var kf = kind === 'week' ? 'wk' : 'mo', sf = kf + 'Sum', df = kf + 'Days';
-      var map = function (x) { return { uid: x.uid, name: x.name, avatar: x.avatar, total: x[sf] || 0, days: x[df] || 0 }; };
+      var map = function (x) { return { uid: x.uid, name: x.name, avatar: x.avatar, total: x[sf] || 0, days: x[df] || 0, stars: x[kf + 'Stars'] || 0 }; };
       if (uids) {
         return Promise.all(uids.map(function (u) { return Backend.player(u).catch(function () { return null; }); }))
-          .then(function (l) { return l.filter(function (x) { return x && x[kf] === key; }).map(map).sort(function (a, b) { return b.total - a.total; }); });
+          .then(function (l) { return l.filter(function (x) { return x && x[kf] === key; }).map(map).sort(byRank); });
       }
       return db.collection('players').where(kf, '==', key).orderBy(sf, 'desc').limit(100).get()
-        .then(function (q) { return q.docs.map(function (d) { return map(withUid(d)); }); });
+        .then(function (q) { return tieGroup(q, sf, db.collection('players').where(kf, '==', key)); })
+        .then(function (l) { return l.map(function (d) { return map(withUid(d)); }).sort(byRank).slice(0, 100); });
     },
 
     /* Els tres primers d'una setmana o d'un mes ja acabats: els que encara hi tenen la suma (wk/mo)
-     * i els que ja l'han passada a pwk/pmo en començar el període nou. Fins a 6 lectures. */
+     * i els que ja l'han passada a pwk/pmo en començar el període nou. Fins a 20 lectures
+     * (10 de cada, per poder desempatar el tercer lloc per estrelles). */
     prevPodium: function (kind, key, uids) {
       if (!enabled) return Promise.resolve([]);
       var kf = kind === 'week' ? 'wk' : 'mo';
       var pick = function (x) {
-        if (x[kf] === key) return { uid: x.uid, name: x.name, avatar: x.avatar, total: x[kf + 'Sum'] || 0 };
-        if (x['p' + kf] === key) return { uid: x.uid, name: x.name, avatar: x.avatar, total: x['p' + kf + 'Sum'] || 0 };
+        if (x[kf] === key) return { uid: x.uid, name: x.name, avatar: x.avatar, total: x[kf + 'Sum'] || 0, stars: x[kf + 'Stars'] || 0 };
+        if (x['p' + kf] === key) return { uid: x.uid, name: x.name, avatar: x.avatar, total: x['p' + kf + 'Sum'] || 0, stars: x['p' + kf + 'Stars'] || 0 };
         return null;
       };
-      var top3 = function (l) { return l.filter(Boolean).sort(function (a, b) { return b.total - a.total; }).slice(0, 3); };
+      var top3 = function (l) { return l.filter(Boolean).sort(byRank).slice(0, 3); };
       if (uids) {
         return Promise.all(uids.map(function (u) { return Backend.player(u).catch(function () { return null; }); }))
           .then(function (l) { return top3(l.map(function (x) { return x && pick(x); })); });
       }
-      var q = function (k) { return db.collection('players').where(k, '==', key).orderBy(k + 'Sum', 'desc').limit(3).get(); };
+      var q = function (k) { return db.collection('players').where(k, '==', key).orderBy(k + 'Sum', 'desc').limit(10).get(); };
       return Promise.all([q(kf), q('p' + kf)]).then(function (r) {
         var seen = {}, l = [];
         r.forEach(function (snap) { snap.docs.forEach(function (d) { if (!seen[d.id]) { seen[d.id] = 1; l.push(pick(withUid(d))); } }); });

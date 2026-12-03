@@ -522,6 +522,7 @@
   /* ================= Navegació ================= */
   function go(screen) {
     if (screen !== 'joc') stopTicker();
+    else if (state.level >= 3 && window.Exacte && !reduceMotion) Exacte.prepara();
     if (state.practice && (archive() ? ['joc', 'desglos'] : ['joc', 'correccio', 'aula']).indexOf(screen) < 0) exitPractice();
     // Segells nous: es marquen com a vistos en entrar a la vitrina, però l'animació dura tota la visita
     if (screen === 'vitrina' && state.screen !== 'vitrina') {
@@ -554,6 +555,7 @@
     if (state.screen === 'joc') afterJocRender();
     if (state.screen === 'tutorial') updateGame();
     fitScreen();
+    fitExprs();
     if (state.screen === 'ranquing') { loadRanking(); loadStats(); }
     if (state.screen === 'correccio') animateLevelPoints();
     if (state.screen === 'resultat') { animateResult(); loadDist(); loadStats(); }
@@ -1083,8 +1085,23 @@
       view.style.setProperty('--k', k);
     }
   }
+  // Operació massa llarga per a la pantalla: es fa la lletra més petita fins que es veu sencera
+  const EXPR_MIN = 13;                               // px; si encara no hi cap, passa a dues línies
+  function fitExpr(el) {
+    el.style.fontSize = el.style.lineHeight = el.style.whiteSpace = '';
+    const w = el.clientWidth;
+    if (!w || el.scrollWidth <= w) return;
+    const cs = getComputedStyle(el), base = parseFloat(cs.fontSize), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+    if (el.id === 'expr') el.style.lineHeight = cs.lineHeight;   // mateixa alçada: el tauler no es mou
+    let f = Math.max(EXPR_MIN, Math.floor(base * (w - pad) / (el.scrollWidth - pad) * 2) / 2);
+    el.style.fontSize = f + 'px';
+    while (f > EXPR_MIN && el.scrollWidth > el.clientWidth) { f = Math.max(EXPR_MIN, f - 0.5); el.style.fontSize = f + 'px'; }
+    if (el.scrollWidth > el.clientWidth) { el.style.whiteSpace = 'normal'; el.style.lineHeight = '1.4'; }
+  }
+  function fitExprs() { view.querySelectorAll('.expr, .step-expr').forEach(fitExpr); }
+  view.addEventListener('toggle', fitExprs, true);   // desplegables de «Com ho has resolt»
   let fitT = null;
-  window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitScreen, 120); });
+  window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(() => { fitScreen(); fitExprs(); }, 120); });
 
   function afterJocRender() {
     const st = day().levels[state.level];
@@ -1106,6 +1123,7 @@
     const open = E.openCount(st.tokens);
     ex.innerHTML = (st.tokens.length ? E.toHTML(st.tokens) : '<span class="placeholder">Toca una xifra per començar</span>') + '<span class="caret"></span>' +
       (open > 0 ? `<span class="ghost-paren" title="Parèntesis per tancar">${')'.repeat(open)}</span>` : '');
+    fitExpr(ex);
     const a = E.allowed(st.tokens), used = E.usedTiles(st.tokens);
     view.querySelectorAll('.tile').forEach(b => {
       const k = +b.dataset.tile;
@@ -1278,48 +1296,7 @@
     save();
     if (away) return go(last ? 'resultat' : 'avui');
     levelFlash(i, st, last);
-    if (i >= 3 && st.exact) confetti();   // nivells 4 i 5
   }
-
-  // Explosió de confeti (N4 o N5 exacte): una corona curta al voltant del número de punts (+100).
-  // Neix a la vora del número (no el tapa), s'apaga en allunyar-se'n i no arriba als botons.
-  function confetti() {
-    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const anchor = document.querySelector('.lvl-flash .lf-pts') || document.querySelector('.target-num');
-    const W = innerWidth, H = innerHeight;
-    const ar = anchor ? anchor.getBoundingClientRect() : { left: W / 2 - 60, right: W / 2 + 60, top: H * .35, bottom: H * .45 };
-    const cx = (ar.left + ar.right) / 2, cy = (ar.top + ar.bottom) / 2;
-    const r0x = (ar.right - ar.left) / 2 * .8, r0y = (ar.bottom - ar.top) / 2 * .75;
-    const rx = Math.min(W * .48, 190), ry = 150;
-    const cv = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
-    cv.width = W * dpr; cv.height = H * dpr;
-    cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999';
-    document.body.appendChild(cv);
-    const g = cv.getContext('2d'); g.scale(dpr, dpr);
-    const cols = ['#FFC93C', '#FF6B6B', '#4DABF7', '#51CF66', '#CC5DE8', '#FF922B', '#22B8CF', '#F06595', '#E6B85C', '#ECE8DF'];
-    const ps = [];
-    for (let k = 0; k < 150; k++) {
-      const a = Math.random() * Math.PI * 2, v = 2.5 + Math.random() * 5.5;
-      ps.push({ x: cx + Math.cos(a) * r0x, y: cy + Math.sin(a) * r0y, vx: Math.cos(a) * v * 1.25, vy: Math.sin(a) * v - .8,
-        w: 3.5 + Math.random() * 4, h: 6 + Math.random() * 5, r: Math.random() * 6.3, vr: (Math.random() - .5) * .35,
-        c: cols[k % cols.length], f: Math.random() * 6.3 });
-    }
-    const life = 1700, t0 = performance.now();
-    (function frame(t) {
-      const age = t - t0, fade = Math.max(0, Math.min(1, (life - age) / 500));
-      g.clearRect(0, 0, W, H);
-      for (const p of ps) {
-        p.vy += .06; p.vx *= .955; p.vy *= .955; p.x += p.vx; p.y += p.vy; p.r += p.vr; p.f += .2;
-        const dd = Math.hypot((p.x - cx) / rx, (p.y - cy) / ry);
-        g.globalAlpha = fade * Math.max(0, 1 - Math.max(0, dd - .55) / .45);
-        if (g.globalAlpha <= 0) continue;
-        g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.scale(1, Math.cos(p.f));
-        g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); g.restore();
-      }
-      if (age < life) requestAnimationFrame(frame); else cv.remove();
-    })(t0);
-  }
-  window.combinaConfeti = confetti;
 
   /* Repte diari: entre nivells només se sumen els punts (≈1,5 s) i es passa al següent.
    * La correcció pas a pas queda per al final, a «Com ho has resolt». */
@@ -1331,7 +1308,7 @@
       : st.points >= 80 ? 'Molt a prop' : st.points > 0 ? (st.timeout ? 'Temps esgotat · cada intent suma' : 'Cada intent suma')
       : st.timeout ? 'Temps esgotat' : 'Aquesta no t’ha sortit';
     const nextL = !last && state.puzzle.levels[i + 1];
-    // Frase del dia (C.dayNotes) al costat del +100 i el confeti, només si el N5 és exacte
+    // Frase del dia (C.dayNotes) sota el +100, només si el N5 és exacte
     const dn = last && st.exact && !state.practice && C.dayNotes && C.dayNotes[state.dayKey];
     const note = dn && dn.hit ? dn : null;
     view.querySelectorAll('.tile, .key').forEach(b => { b.disabled = true; });
@@ -1349,13 +1326,17 @@
       </div>`;
     view.appendChild(el);
     const pe = el.querySelector('#lf-pts'), te = el.querySelector('#lf-total');
+    // Nivells 4 i 5 exactes: l'objectiu es desfà en fils que formen l'= (js/exacte.js, amb el seu so).
+    // Si el mòbil no pot, la pantalla de sempre.
+    const ex = i >= 3 && st.exact && !reduceMotion && window.Exacte
+      ? Exacte.play(el, { nivell: i + 1, num: view.querySelector('.target-num'), so: store.sound !== false, vibra: buzz }) : false;
     let shown = 0;
     tween(0, st.points, reduceMotion ? 0 : 650, v => {
       pe.textContent = '+' + Math.round(v);
       te.textContent = Math.round(prev + v);
-      if (Math.round(v) !== shown) { shown = Math.round(v); sfx('tick', v / LEVEL_MAX); }
+      if (Math.round(v) !== shown) { shown = Math.round(v); if (!ex) sfx('tick', v / LEVEL_MAX); }
     }, () => {
-      if (st.points >= LEVEL_MAX) { pe.classList.add('burst'); sfx('full'); } else if (st.points > 0) sfx('settle');
+      if (st.points >= LEVEL_MAX) { pe.classList.add('burst'); if (!ex) sfx('full'); } else if (st.points > 0) sfx('settle');
     });
     setTimeout(() => {
       if (tok !== state.flash || state.screen !== 'joc' || !el.isConnected) return;
@@ -1493,7 +1474,7 @@
   function dayNoteHTML(d) {
     const n = !state.practice && C.dayNotes && C.dayNotes[state.dayKey];
     if (!n) return '';
-    // Qui ha encertat el N5 ja l'ha vista amb el +100 i el confeti: aquí només la resta
+    // Qui ha encertat el N5 ja l'ha vista amb el +100: aquí només la resta
     const L5 = (d.levels || [])[4];
     if (n.hit && L5 && L5.exact) return '';
     return `<p class="day-note">${esc(n.text)}</p>`;
@@ -2868,12 +2849,19 @@
   }
 
   /* ================= Accions ================= */
+  // Estrelles de la setmana o del mes fins al repte d'avui (per desempatar els rànquings)
+  function periodStars(tab) {
+    const from = periodStart(tab);
+    return Object.keys(store.days).filter(k => k >= from && k <= state.dayKey && (k === state.dayKey || store.days[k].submitted))
+      .reduce((s, k) => s + starsOf(store.days[k]), 0);
+  }
   function submitDay() {
     const d = day();
     if (!d.finished || d.submitted || !B.enabled || !B.user) return;
     B.submitDay(state.dayKey, {
       total: totalOf(d), exact: exactOf(d), stars: state.puzzle.levels.map((_, i) => !!(d.levels[i] && d.levels[i].done && d.levels[i].exact && d.levels[i].star)),
       levels: state.puzzle.levels.map((_, i) => (d.levels[i] ? d.levels[i].points : 0)),
+      wkStars: periodStars('week'), moStars: periodStars('month'),
       // Expressions enviades, per poder-les revisar (i, en un futur, recalcular-les al servidor)
       exprs: state.puzzle.levels.map((_, i) => exprText(d.levels[i] && d.levels[i].tokens))
     }).then(() => { d.submitted = true; save(); rankCacheDropDay(); }).catch(e => console.warn('No s’ha pogut desar la puntuació', e));
