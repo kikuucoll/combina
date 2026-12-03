@@ -241,7 +241,7 @@ button.chip:hover, .btn-ghost:hover { border-color: #4A525E; box-shadow: none; }
 
 /* ---------- Rànquing: mòbil i tauleta, una columna ---------- */
 .rk-left, .rk-right, .rk-fig { display: contents; }
-.rk-me { display: none; }
+.rk-me, #total-slot, .rk-dates { display: none; }
 .ranquing .period-line, #podium-slot { order: 1; }
 .ranquing .scope { order: 2; }
 .ranquing .save-card { order: 3; }
@@ -258,16 +258,25 @@ button.chip:hover, .btn-ghost:hover { border-color: #4A525E; box-shadow: none; }
   .ranquing > .topbar { grid-column: 1 / -1; }
 
   .rk-right { display: flex; flex-direction: column; gap: 0; }
-  .rk-right > * { order: 0 !important; }
+  /* Figura, línia de sota, la teva puntuació i Google */
+  .rk-right > .rk-fig, .rk-right > #podium-slot { order: 0; }
+  .rk-right > #total-slot { order: 1; display: block; }
+  .rk-right > .period-line { display: none; }
+  /* A Setmana i Mes, les dates van al lloc del número de repte */
+  .rk-dates { display: inline; }
+  .rk-num:not(:last-child) { display: none; }
+  .rk-right > .rk-me { order: 2; }
+  .rk-right > .save-card { order: 3; }
   .rk-left .title { font-size: 52px; margin: 4px 0 22px; }
 
   /* Avui, Setmana i Mes: la línia de text i la figura fan sempre el mateix (--fh), també mentre
      carreguen; així res no es mou en canviar de pestanya. La figura va sobre el full, sense caixa */
-  .rk-fig { display: block; }
-  .rk-fig #stats-slot, .rk-right .period-line { height: 20px; margin: 16px 0 0; }
-  .rk-fig .day-stats, .rk-right .period-line { text-align: left; font-size: 14px; line-height: 20px; }
-  .rk-fig .day-stats { margin: 0; }
-  #rank-dist, #rank-dist:empty, #podium-slot { display: flex; align-items: flex-end; height: var(--fh); margin: 20px 0 0; }
+  .rk-fig { display: flex; flex-direction: column; }
+  .rk-fig #stats-slot { order: 6; }
+  .rk-fig #stats-slot, #total-slot { height: 40px; margin: 16px 0 0; }
+  .rk-right .day-stats { margin: 0; text-align: center; font-size: 17px; line-height: 40px; white-space: nowrap; color: var(--chalk); }
+  .rk-right .day-stats b { margin: 0 3px; font-family: var(--serif); font-size: 34px; line-height: 1; font-weight: 500; color: var(--gold-t); font-variant-numeric: tabular-nums; vertical-align: -3px; }
+  #rank-dist, #rank-dist:empty, #podium-slot { display: flex; align-items: flex-end; height: var(--fh); margin: 12px 0 0; }
   #rank-dist[hidden], #podium-slot[hidden] { display: none; }
   #rank-dist > * { width: 100%; }
   .rk-right .podium { width: 100%; height: 100%; display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; background: none; overflow: visible; }
@@ -283,7 +292,7 @@ button.chip:hover, .btn-ghost:hover { border-color: #4A525E; box-shadow: none; }
   .rk-fig .dist-bell { bottom: 42px; }
   .rk-fig .dist-mu { font-size: 12px; }
   /* La teva puntuació: ★ exacte amb totes les xifres · = exacte · punts en gris, aproximat */
-  .rk-me { display: block; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line-2); }
+  .rk-me { display: block; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line-2); }
   .rk-me-head { display: flex; align-items: baseline; justify-content: space-between; font-size: 15px; }
   .rk-me-head b { font-family: var(--serif); font-size: 28px; line-height: 1; font-weight: 500; font-variant-numeric: tabular-nums; }
   .rk-me-head small { font-family: var(--sans); font-size: 14px; font-weight: 400; color: var(--muted); }

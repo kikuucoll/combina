@@ -2233,7 +2233,7 @@
     } else {
       const nf = friendUids().length;
       const seg = (id, label) => `<button type="button" class="${state.rankScope === id ? 'on' : ''}" data-scope="${id}" aria-pressed="${state.rankScope === id}">${label}</button>`;
-      fig = (state.rankTab === 'day' ? `<div class="rk-fig">${statsSlot()}<div id="rank-dist"></div></div>` : periodLine(state.rankTab) + '<div id="podium-slot"></div>')
+      fig = (state.rankTab === 'day' ? `<div class="rk-fig">${statsSlot()}<div id="rank-dist"></div></div>` : periodLine(state.rankTab) + '<div id="podium-slot"></div><div id="total-slot"></div>')
         + myScoreHTML()
         + saveCard('Inicia sessió amb Google per aparèixer al rànquing i no perdre el teu progrés.');
       body = `<div class="scope">
@@ -2247,7 +2247,7 @@
     return `<section class="screen ranquing">
       ${header()}
       <div class="rk-left">
-        <p class="kicker">Repte nº ${state.puzzle.number}</p>
+        <p class="kicker"><span class="rk-num">Repte nº ${state.puzzle.number}</span>${state.rankTab === 'day' ? '' : `<span class="rk-dates">${periodText(state.rankTab)}</span>`}</p>
         <h1 class="title">Rànquing</h1>
         <div role="tablist" class="tabs">${tabs}</div>
         ${body}
@@ -2309,6 +2309,7 @@
   function loadRanking() {
     if (!B.enabled) return;
     const tab = state.rankTab, scope = state.rankScope;
+    loadPeriodTotal(tab);
     let uids;
     if (scope === 'friends') {
       uids = friendUids();
@@ -2382,12 +2383,36 @@
   // Primer dia (repte) de la setmana o del mes en curs
   function periodStart(tab) { return tab === 'week' ? B.weekOf(state.dayKey) : B.monthOf(state.dayKey) + '-01'; }
   const MESOS = ['gener', 'febrer', 'març', 'abril', 'maig', 'juny', 'juliol', 'agost', 'setembre', 'octubre', 'novembre', 'desembre'];
-  function periodLine(tab) {
+  function periodText(tab) {
     const a = periodStart(tab), dm = k => (+k.slice(8, 10)) + '/' + (+k.slice(5, 7));
-    const txt = tab === 'week'
+    return tab === 'week'
       ? `Setmana del ${dm(a)} al ${dm(P.addDays(a, 6))} · es reinicia dilluns a les 9:00`
       : `${MESOS[+a.slice(5, 7) - 1][0].toUpperCase() + MESOS[+a.slice(5, 7) - 1].slice(1)} · es reinicia el dia 1 a les 9:00`;
-    return `<p class="muted small period-line">${txt}</p>`;
+  }
+  function periodLine(tab) { return `<p class="muted small period-line">${periodText(tab)}</p>`; }
+
+  /* Partides de la setmana o del mes (només a l'ordinador): suma dels recomptes diaris (stats).
+   * Els dies passats ja no canvien: es desen i cada aparell els llegeix un sol cop. */
+  const TOT_KEY = 'combina.total.v1';
+  function loadPeriodTotal(tab) {
+    if (tab === 'day' || !wideRank()) return;
+    let past = {};
+    try { past = JSON.parse(localStorage.getItem(TOT_KEY)) || {}; } catch (e) { /* sense còpia */ }
+    const start = periodStart(tab), today = state.dayKey, days = [];
+    for (let k = start; k <= today; k = P.addDays(k, 1)) days.push(k);
+    const S = state.stats, count = x => x ? Math.max(x.s || 0, x.n || 0) : 0;
+    Promise.all(days.map(k => {
+      if (k < today && past[k] != null) return past[k];
+      if (k === today && S && S.key === k && S.data) return count(S.data);
+      return B.dayStats(k).then(x => { const n = count(x); if (k < today) past[k] = n; return n; });
+    })).then(ns => {
+      const keep = {};
+      Object.keys(past).forEach(k => { if (k >= P.addDays(today, -40)) keep[k] = past[k]; });
+      try { localStorage.setItem(TOT_KEY, JSON.stringify(keep)); } catch (e) { /* ple: no passa res */ }
+      const n = ns.reduce((a, b) => a + b, 0), slot = document.getElementById('total-slot');
+      if (!slot || !n || state.rankTab !== tab) return;
+      slot.innerHTML = `<p class="day-stats">${tab === 'week' ? 'Aquesta setmana' : 'Aquest mes'} ${n === 1 ? "s'ha jugat" : "s'han jugat"} <b>${String(n).replace(/B(?=(d{3})+(?!d))/g, ' ')}</b> ${n === 1 ? 'partida' : 'partides'}</p>`;
+    }).catch(e => console.warn('Total de partides no disponible', e));
   }
 
   // Podi de la setmana o del mes anterior, mentre l'actual encara no en té (dilluns i dia 1 al matí)
