@@ -2242,7 +2242,7 @@
         </div>
         <div id="rank-body"><p class="muted center pad">Carregant…</p></div>`;
     }
-    // Ordinador: meitat esquerra fixa (títol, pestanyes i figura) i meitat dreta amb la llista.
+    // Ordinador: a l'esquerra, títol, pestanyes i llista; a la dreta, fixa, la figura i la teva puntuació.
     // Mòbil i tauleta: les meitats no fan caixa i l'ordre dels blocs el posa css/ofici.css
     return `<section class="screen ranquing">
       ${header()}
@@ -2250,9 +2250,9 @@
         <p class="kicker">Repte nº ${state.puzzle.number}</p>
         <h1 class="title">Rànquing</h1>
         <div role="tablist" class="tabs">${tabs}</div>
-        ${fig}
+        ${body}
       </div>
-      <div class="rk-right">${body}</div>
+      <div class="rk-right">${fig}</div>
     </section>`;
   }
 
