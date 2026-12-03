@@ -267,7 +267,6 @@ button.chip:hover, .btn-ghost:hover { border-color: #4A525E; box-shadow: none; }
   .rk-num:not(:last-child) { display: none; }
   .rk-right > .rk-me { order: 2; }
   .rk-right > .save-card { order: 3; }
-  .rk-left .title { font-size: 52px; margin: 4px 0 22px; }
 
   /* Avui, Setmana i Mes: la línia de text i la figura fan sempre el mateix (--fh), també mentre
      carreguen; així res no es mou en canviar de pestanya. La figura va sobre el full, sense caixa */
@@ -309,15 +308,16 @@ button.chip:hover, .btn-ghost:hover { border-color: #4A525E; box-shadow: none; }
 
   .rk-right .save-card { margin-top: 18px; padding: 16px 0 0; border: 0; border-top: 1px solid var(--line-2); border-radius: 0; background: none; }
 
-  .rk-left { display: block; min-width: 0; }
-  .rk-left .scope { margin-top: 16px; }
-  .rk-left .scope { padding-bottom: 12px; border-bottom: 1px solid var(--line-2); }
+  /* Mateix ritme vertical que les altres pantalles (.screen): el títol queda al mateix lloc a totes */
+  .rk-left { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .rk-left .scope { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); }
   .rk-left .rank-list { gap: 0; }
   .rk-left .rank-row { border-radius: 0; border-width: 0 0 1px; border-color: #1C222A; }
   .rk-left .rank-row.me { border-color: transparent; border-radius: 10px; background: rgba(var(--gold-rgb), .12); box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), .55); }
   .rk-left .rank-row .ring { box-shadow: none !important; }
   .rk-left .rank-row .who b { font-size: 15px; }
   .rk-left .rank-row .who small { font-size: 12px; }
+  .rk-left #rank-body { margin-top: -18px; }
   .rk-left .center-notice { margin-top: 18px; }
 }
 /* La figura no es mou gens en baixar: s'enganxa justament on ja és */
@@ -327,4 +327,14 @@ button.chip:hover, .btn-ghost:hover { border-color: #4A525E; box-shadow: none; }
 /* Portàtils de pantalla baixa: les tres figures, una mica més baixes alhora */
 @media (min-width: 1180px) and (max-height: 760px) {
   .ranquing { --fh: 200px; --bh: 105px; }
+}
+
+/* ---------- Títols: mateixa mida i mateix lloc a totes les pantalles ---------- */
+.avui-grid .title { margin-top: 8px; }
+.screen.aula { gap: 18px; }
+@media (min-width: 960px) {
+  /* L'espai de la barra de desplaçament hi és sempre: si no, tot es movia 8 px entre pantalles llargues i curtes */
+  html { scrollbar-gutter: stable; }
+  .view[data-screen="ranquing"] { width: 100%; }
+  .ranquing { max-width: none; }
 }

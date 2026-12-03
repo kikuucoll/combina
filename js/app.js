@@ -2134,6 +2134,7 @@
     const on = !!C.contactEmail;
     return `<section class="screen sobre">
       ${header()}
+      <p class="kicker">Qui hi ha darrere de combina</p>
       <h1 class="title">Contacte</h1>
       <div class="card about-card">
         <p class="about-hi">Hola! Em dic <b class="gold">Kiku</b> i sóc mestre de primària.</p>
