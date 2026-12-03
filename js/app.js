@@ -1278,10 +1278,10 @@
     save();
     if (away) return go(last ? 'resultat' : 'avui');
     levelFlash(i, st, last);
-    if (i === 4 && st.exact) confetti();
+    if (i >= 3 && st.exact) confetti();   // nivells 4 i 5
   }
 
-  // Explosió de confeti (N5 exacte): una corona curta al voltant del número de punts (+100).
+  // Explosió de confeti (N4 o N5 exacte): una corona curta al voltant del número de punts (+100).
   // Neix a la vora del número (no el tapa), s'apaga en allunyar-se'n i no arriba als botons.
   function confetti() {
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
