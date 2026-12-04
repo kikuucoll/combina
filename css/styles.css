@@ -1124,14 +1124,16 @@ html, body, button, a, .tile, .key { touch-action: manipulation; }
 .grp-bar > .btn { flex: none; white-space: nowrap; }
 .grp-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .grp-line p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
-.grp-line b { font-family: var(--mono); font-weight: 600; letter-spacing: 1px; color: var(--chalk); white-space: nowrap; }
+.grp-line b { font-weight: 600; letter-spacing: 1px; color: var(--chalk); white-space: nowrap; }
 .grp-line .btn { flex: none; width: auto; }
 .grp-old { margin: 0; order: 2; }
 .grp-out { display: flex; margin: 14px auto 0; font-size: 13px; }
-.name-row .grp-code { font-family: var(--mono); letter-spacing: 2px; text-transform: uppercase; }
+.name-row .grp-code { letter-spacing: 2px; text-transform: uppercase; }
 .grp-code::placeholder { opacity: .45; }
 .scope[hidden] { display: none; }
 .grp-start { display: flex; flex-direction: column; gap: 18px; max-width: 460px; order: 2; }
 .rules-box > .btn { margin: 0 0 16px; width: auto; }
 @media (min-width: 1180px) { .grp-line { padding-bottom: 14px; border-bottom: 1px solid var(--line-2); } }
-.grp-big { margin: 4px 0; text-align: center; font: 600 40px/1.2 var(--mono); letter-spacing: 4px; color: var(--gold-t); user-select: all; }
+.grp-big { display: flex; justify-content: center; gap: 6px; margin: 8px 0; user-select: all; }
+.grp-big span { flex: 0 1 40px; height: 48px; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(var(--gold-rgb), .45); border-radius: 10px; background: rgba(var(--gold-rgb), .1); color: var(--gold-t); font: 600 22px var(--sans); }
+.grp-big span:nth-child(4) { margin-left: 10px; }

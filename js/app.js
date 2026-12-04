@@ -766,7 +766,7 @@
   function invite() {
     if (!B.user) return;
     track('amic-convidat', 'Invitació a Amics');
-    sendText(`Afegeix-me als teus amics de combina ≈ i comparem resultats cada dia.\n\n${inviteURL()}`, () => {}, 'Invitació copiada. Enganxa-la al xat!');
+    sendText(`Afegeix-me als teus amics de combina\u00a0≈ i comparem resultats cada dia.\n\n${inviteURL()}`, () => {}, 'Invitació copiada. Enganxa-la al xat!');
   }
 
   /* ================= Grups: família, amics =================
@@ -855,7 +855,7 @@
         showGroup();
         openModal(`<p class="kicker gold">Grup creat</p>
           <h2 class="title sm">${esc(name)}</h2>
-          <p class="grp-big" aria-label="Codi del grup">${prettyCode(code)}</p>
+          <p class="grp-big" role="img" aria-label="Codi del grup: ${code.split('').join(' ')}">${code.split('').map(l => `<span>${l}</span>`).join('')}</p>
           <p class="small muted center">Hi pot entrar qui tingui aquest codi.</p>
           <button type="button" class="btn btn-primary" data-action="group-send">${ICON.share}Envia la invitació</button>`);
       }).catch(groupFail);
@@ -895,7 +895,7 @@
     const code = currentGroup(), g = store.groups[code];
     if (!g) return;
     track('grup_convidat', 'Invitació a un grup');
-    sendText(`Entra al meu grup de combina ≈: ${g.name}\nCodi: ${prettyCode(code)}\n\n${SITE}/?grup=${code}`, () => {}, 'Invitació copiada. Enganxa-la al xat!');
+    sendText(`combina\u00a0≈ · ${g.name}\nEntra al meu grup!\nCodi: ${prettyCode(code)}\n\n${SITE}/?grup=${code}`, () => {}, 'Invitació copiada. Enganxa-la al xat!');
   }
   function leaveModal() {
     const g = store.groups[currentGroup()];
