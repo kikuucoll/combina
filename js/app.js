@@ -216,7 +216,8 @@
     Object.assign(store.frozen, r.frozen || {});
     // Desades antigues sense seenAch: els seus segells ja s'havien vist a l'altre dispositiu
     Object.keys(r.seenAch || r.ach || {}).forEach(id => { store.seenAch[id] = 1; });
-    Object.keys(r.friends || {}).forEach(u => { if (!store.friends[u]) store.friends[u] = r.friends[u]; });
+    if (store.friendsOff || r.friendsOff) { store.friendsOff = true; store.friends = {}; }   // ha tret la llista en algun dispositiu
+    else Object.keys(r.friends || {}).forEach(u => { if (!store.friends[u]) store.friends[u] = r.friends[u]; });
     // Grups: mana l'últim canvi (si n'ha sortit en un altre dispositiu, no hi torna a entrar)
     Object.keys(r.groups || {}).forEach(c => { if (!store.groups[c] || r.groups[c].t > store.groups[c].t) store.groups[c] = r.groups[c]; });
     Object.keys(r.arxiu || {}).forEach(k => { if (!(k in store.arxiu)) store.arxiu[k] = r.arxiu[k]; });
@@ -671,7 +672,8 @@
     const ch = { day: d, uid: uid && /^[A-Za-z0-9]{10,40}$/.test(uid) ? uid : null,
       total: p != null && /^\d{1,4}$/.test(p) ? +p : null, name: '', avatar: '' };
     store.challenge = ch;
-    if (ch.uid && !store.friends[ch.uid] && Object.keys(store.friends).length < 60) store.friends[ch.uid] = d;
+    // Amb els grups, un enllaç antic ja no afegeix ningú a la llista d'amics
+    if (!C.groups && ch.uid && !store.friends[ch.uid] && Object.keys(store.friends).length < 60) store.friends[ch.uid] = d;
     save();
     try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* ignora */ }
     trackSoon('repte-amic-obert', 'Enllaç de repte obert');
@@ -784,7 +786,7 @@
   // Grup que es mira al rànquing: el triat, el primer que tingui o '' (amics afegits per enllaç)
   function currentGroup() {
     const l = C.groups ? groupCodes() : [];
-    if (state.group === '' && friendUids().length) return '';
+    if (oldList()) return '';
     return l.includes(state.group) ? state.group : l[0] || '';
   }
   function setGroup(code, name) {
@@ -817,6 +819,8 @@
   function dismiss() { state.afterJoin = null; if (store.invite) state.inviteShown = true; }
   function runAfterJoin() { const fn = state.afterJoin; state.afterJoin = null; if (fn) fn(); }
 
+  // Amics afegits amb l'enllaç d'abans dels grups: una llista privada que només es mira si es demana
+  const oldList = () => state.group === '' && friendUids().length > 0;
   const inGroups = () => !!C.groups && state.rankScope === 'friends';
   function groupForms() {
     const sub = 'onsubmit="this.querySelector(\'button\').click();return false"';
@@ -901,6 +905,16 @@
       <button type="button" class="btn btn-primary" data-action="group-leave" data-code="${currentGroup()}">Surt del grup</button>
       <button type="button" class="btn-text" data-action="close-modal">M'hi quedo</button>`);
   }
+  function oldModal() {
+    openModal(`<h2 class="title sm">Treus aquesta llista?</h2>
+      <p class="lead">Deixaràs de veure aquests amics aquí. A ells no els canvia res, i els podràs convidar a un grup.</p>
+      <button type="button" class="btn btn-primary" data-action="old-remove">Treu la llista</button>
+      <button type="button" class="btn-text" data-action="close-modal">La deixo</button>`);
+  }
+  function removeOld() {
+    store.friends = {}; store.friendsOff = true; state.group = null;
+    save(); closeModal(); render(); toast('Llista treta.');
+  }
   function leaveGroup(code) {
     B.leaveGroup(code).then(() => {
       track('grup_sortit', 'Sortida d’un grup');
@@ -937,12 +951,12 @@
   function groupsBar() {
     if (!C.groups || state.rankScope !== 'friends') return '';
     const l = groupCodes(), cur = currentGroup(), nf = friendUids().length;
-    if (!l.length && !nf) return '';
+    if (!cur && !oldList()) return '';
     const b = (code, label) => `<button type="button" class="${cur === code ? 'on' : ''}" data-group="${code}" aria-pressed="${cur === code}">${esc(label)}</button>`;
-    return `<div class="grp-bar"><div class="seg grp-seg" role="group" aria-label="Grups">${l.map(c => b(c, store.groups[c].name)).join('')}${nf ? b('', 'Altres amics') : ''}</div>
+    return `<div class="grp-bar"><div class="seg grp-seg" role="group" aria-label="Grups">${l.map(c => b(c, store.groups[c].name)).join('')}${nf ? b('', 'Amics d’abans') : ''}</div>
         <button type="button" class="btn btn-ghost btn-sm" data-action="group-new">+ Grup</button></div>
       ${cur ? `<div class="grp-line"><p>Codi <b>${prettyCode(cur)}</b><span id="grp-played"></span></p>
-        <button type="button" class="btn btn-primary btn-sm" data-action="group-send">${ICON.share}Convida</button></div>` : ''}`;
+        <button type="button" class="btn btn-primary btn-sm" data-action="group-send">${ICON.share}Convida</button></div>` : '<p class="small muted grp-old">Els vas afegir amb un enllaç, abans dels grups. Aquesta llista només la veus tu.</p>'}`;
   }
   function groupLink() {
     return C.groups && online() && !state.practice && !groupCodes().length
@@ -2442,14 +2456,15 @@
         <div id="rank-body"><p class="muted center pad">Carregant…</p></div>`;
     }
     // Encara sense cap grup: la pestanya és directament per crear-ne un o posar-hi un codi
-    const start = inGroups() && B.enabled && !groupCodes().length && !friendUids().length;
+    const start = inGroups() && B.enabled && !groupCodes().length && !oldList();
     if (start) {
       fig = '';
-      body = `<div class="grp-start"><p class="lead">Juga amb la família o els amics. Us veureu aquí cada dia.</p>${groupForms()}</div>`;
+      body = `<div class="grp-start"><p class="lead">Juga amb la família o els amics. Us veureu aquí cada dia.</p>${groupForms()}
+        ${friendUids().length ? '<button type="button" class="btn-text" data-group="">Veure els amics que tenia abans <span aria-hidden="true">→</span></button>' : ''}</div>`;
     }
     // Ordinador: a l'esquerra, títol, pestanyes i llista; a la dreta, fixa, la figura i la teva puntuació.
     // Mòbil i tauleta: les meitats no fan caixa i l'ordre dels blocs el posa css/ofici.css
-    return `<section class="screen ranquing${state.rankScope === 'friends' && currentGroup() ? ' grp-view' : ''}">
+    return `<section class="screen ranquing${inGroups() ? ' grp-view' : ''}">
       ${header()}
       <div class="rk-left">
         <p class="kicker"><span class="rk-num">Repte nº ${state.puzzle.number}</span>${state.rankTab === 'day' ? '' : `<span class="rk-dates">${periodText(state.rankTab)}</span>`}</p>
@@ -2534,6 +2549,7 @@
   function loadRanking(members) {
     if (!B.enabled) return;
     const tab = state.rankTab, scope = state.rankScope, grp = scope === 'friends' ? currentGroup() : '';
+    if (inGroups() && !grp && !oldList()) return;   // pantalla per crear un grup: res a carregar
     if (!members) loadPeriodTotal(tab);
     if (grp && !members) return loadGroup(grp);
     let uids;
@@ -2605,7 +2621,7 @@
       if (box) box.innerHTML = (res.prev && res.prev.length >= 3 && !(res.rows || []).length
         ? `<p class="muted center pad">${tab === 'week' ? 'Setmana nova' : 'Mes nou'}: tothom torna a començar de zero. Sigues el primer!</p>`
         : members && !rows.length ? '<p class="muted center pad">Encara no hi ha cap puntuació. Sigues el primer!</p>' : rankHTML(rows, tab))
-        + (members ? '<button type="button" class="btn-text grp-out" data-action="group-out">Surt del grup</button>' : '');
+        + (members ? '<button type="button" class="btn-text grp-out" data-action="group-out">Surt del grup</button>' : oldList() && inGroups() ? '<button type="button" class="btn-text grp-out" data-action="old-out">Treu aquesta llista</button>' : '');
       const gp = members && document.getElementById('grp-played');
       if (gp) gp.textContent = members.length < 2 ? ' · només hi ets tu' : tab === 'day' ? ` · ${rows.length} de ${members.length} han jugat` : ` · ${members.length} jugadors`;
       const dist = document.getElementById('rank-dist');
@@ -3283,7 +3299,7 @@
       if (t.dataset.go === 'tutorial') return openTutorial();
       // Grups i Rànquing són la mateixa pantalla: només canvia de qui és la llista
       if (C.groups && t.dataset.go === 'ranquing') state.rankScope = 'all';
-      if (t.dataset.go === 'grups') { if (t.closest('.nav')) trackOnce('grups_menu', 'Grups: clic al menú'); else trackOnce('grups_resultat', 'Grups: clic al resultat'); return showGroup(); }
+      if (t.dataset.go === 'grups') { if (state.group === '') state.group = null; if (t.closest('.nav')) trackOnce('grups_menu', 'Grups: clic al menú'); else trackOnce('grups_resultat', 'Grups: clic al resultat'); return showGroup(); }
       return go(t.dataset.go);
     }
     if (t.dataset.tile != null) return pressTile(+t.dataset.tile);
@@ -3306,6 +3322,8 @@
       case 'group-no': delete store.invite; save(); closeModal(); break;
       case 'group-send': sendGroup(); break;
       case 'group-out': leaveModal(); break;
+      case 'old-out': oldModal(); break;
+      case 'old-remove': removeOld(); break;
       case 'group-leave': leaveGroup(t.dataset.code); break;
       case 'group-again': joinGroup(currentGroup(), store.groups[currentGroup()].name); break;
       case 'profile-save': saveProfile(); break;

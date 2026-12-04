@@ -1126,6 +1126,7 @@ html, body, button, a, .tile, .key { touch-action: manipulation; }
 .grp-line p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
 .grp-line b { font-family: var(--mono); font-weight: 600; letter-spacing: 1px; color: var(--chalk); white-space: nowrap; }
 .grp-line .btn { flex: none; width: auto; }
+.grp-old { margin: 0; order: 2; }
 .grp-out { display: flex; margin: 14px auto 0; font-size: 13px; }
 .name-row .grp-code { font-family: var(--mono); letter-spacing: 2px; text-transform: uppercase; }
 .grp-code::placeholder { opacity: .45; }
