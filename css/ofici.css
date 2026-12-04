@@ -243,7 +243,7 @@ button.chip:hover, .btn-ghost:hover { border-color: #4A525E; box-shadow: none; }
 .rk-left, .rk-right, .rk-fig { display: contents; }
 .rk-me, .rk-dates, #total-slot:empty { display: none; }
 .ranquing .period-line, #podium-slot, #total-slot { order: 1; }
-.ranquing .scope { order: 2; }
+.ranquing .scope, .ranquing .grp-bar, .ranquing .grp-line { order: 2; }
 .ranquing .save-card { order: 3; }
 .ranquing #stats-slot { order: 4; }
 #rank-dist { order: 5; margin-bottom: -18px; }

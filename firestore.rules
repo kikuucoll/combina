@@ -155,6 +155,34 @@ service cloud.firestore {
              && nd().sum <= resource.data.get('sum', 0) + 500));
     }
 
+    // Grups: qui en sap el codi hi pot entrar. No es poden llistar, no tenen propietari i només en
+    // veuen els membres els qui hi són. El nom passa el mateix filtre que els àlies.
+    match /groups/{code} {
+      function isMember() {
+        return request.auth != null
+          && exists(/databases/$(database)/documents/groups/$(code)/members/$(request.auth.uid));
+      }
+      allow get: if true;
+      allow create: if request.auth != null
+        && code.matches('^[BCDFGHJKLMNPQRSTVWXYZ]{6}$')
+        && request.resource.data.keys().hasOnly(['name', 'at'])
+        && request.resource.data.keys().hasAll(['name', 'at'])
+        && validName(request.resource.data)
+        && request.resource.data.at == request.time
+        && existsAfter(/databases/$(database)/documents/groups/$(code)/members/$(request.auth.uid));
+
+      // Cadascú només s'hi pot afegir o treure a si mateix
+      match /members/{uid} {
+        allow get: if signedAs(uid) || isMember();
+        allow list: if isMember();
+        allow create: if signedAs(uid)
+          && request.resource.data.keys().hasOnly(['at'])
+          && request.resource.data.at == request.time
+          && existsAfter(/databases/$(database)/documents/groups/$(code));
+        allow delete: if signedAs(uid);
+      }
+    }
+
     // Progrés privat (ratxa, segells, dies jugats): només el propi jugador
     match /saves/{uid} {
       allow read: if signedAs(uid);

@@ -50,6 +50,9 @@ window.COMBINA_CONFIG = {
   contactEmail: 'hola@combina.cat',
   // Comptes a les xarxes (icones discretes al peu i a «Contacte»; s'amaguen als menors de 14)
   social: { instagram: 'https://www.instagram.com/combinacat/', x: 'https://x.com/combinacat' },
+  // Grups (família, amics): codi de 6 lletres o enllaç ?grup=CODI. Amb false desapareixen del joc sense tocar res més.
+  // Cal que les regles de firestore.rules (match /groups) estiguin publicades abans de posar-hi true.
+  groups: true,
   // Protecció de dades: edat mínima per crear compte o sortir al rànquing (LOPDGDD art. 7: 14 anys;
   // si la llei la puja a 16, canvia-ho aquí) i versió de la política (si canvia, es torna a demanar).
   minAge: 14,

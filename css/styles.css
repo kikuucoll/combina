@@ -1111,3 +1111,26 @@ html, body, button, a, .tile, .key { touch-action: manipulation; }
 @keyframes pd-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pd-rise, .pd-pop, .pd-spin { animation: none; } }
 .podium.prev .pd-cap { display: block; text-align: center; margin: 2px 0 0; color: var(--muted); }
+
+/* ---------- Grups ---------- */
+/* Al mòbil, la llista del grup a la primera pantalla: sense la figura ni el recompte de tothom */
+@media (max-width: 1179px) {
+  .grp-view #rank-dist, .grp-view #stats-slot, .grp-view .save-card, .ranquing.grp-view #total-slot { display: none; }
+}
+.grp-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.grp-seg { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.grp-seg::-webkit-scrollbar { display: none; }
+.grp-seg button { white-space: nowrap; flex: none; }
+.grp-bar > .btn { flex: none; white-space: nowrap; }
+.grp-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.grp-line p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
+.grp-line b { font-family: var(--mono); font-weight: 600; letter-spacing: 1px; color: var(--chalk); white-space: nowrap; }
+.grp-line .btn { flex: none; width: auto; }
+.grp-out { display: flex; margin: 14px auto 0; font-size: 13px; }
+.name-row .grp-code { font-family: var(--mono); letter-spacing: 2px; text-transform: uppercase; }
+.grp-code::placeholder { opacity: .45; }
+.scope[hidden] { display: none; }
+.grp-start { display: flex; flex-direction: column; gap: 18px; max-width: 460px; order: 2; }
+.rules-box > .btn { margin: 0 0 16px; width: auto; }
+@media (min-width: 1180px) { .grp-line { padding-bottom: 14px; border-bottom: 1px solid var(--line-2); } }
+.grp-big { margin: 4px 0; text-align: center; font: 600 40px/1.2 var(--mono); letter-spacing: 4px; color: var(--gold-t); user-select: all; }

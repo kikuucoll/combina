@@ -175,7 +175,7 @@
      * i el mateix compte de Firebase. dayKeys = tots els dies en què podria haver jugat.
      * Les regles només deixen esborrar una puntuació si el perfil s'esborra en la mateixa operació
      * o ja no existeix (així no es pot «tornar a jugar» un dia esborrant-ne només la puntuació). */
-    deleteAccount: function (dayKeys) {
+    deleteAccount: function (dayKeys, groups) {
       if (!enabled || !auth.currentUser) return Promise.reject(new Error('No hi ha cap sessió iniciada'));
       var u = auth.currentUser, uid = u.uid;
       var refs = [db.collection('players').doc(uid), db.collection('saves').doc(uid)]
@@ -187,6 +187,9 @@
       var pre = u.isAnonymous ? Promise.resolve()
         : u.reauthenticateWithPopup(new global.firebase.auth.GoogleAuthProvider());
       return pre.then(function () {
+        // Primer surt de tots els grups (si fallés, el compte no s'esborra a mitges)
+        return Promise.all((groups || []).map(function (c) { return Backend.leaveGroup(c); }));
+      }).then(function () {
         return chunks.reduce(function (p, list) {
           return p.then(function () { var b = db.batch(); list.forEach(function (r) { b.delete(r); }); return b.commit(); });
         }, Promise.resolve());
@@ -412,6 +415,32 @@
         var c = function (k, sf) { return F.getCount(F.query(col, F.where(k, '==', key), F.where(sf, '>', mine), F.orderBy(sf, 'desc'))).then(function (s) { return s.data().count; }); };
         return Promise.all([c(kf, kf + 'Sum'), c('p' + kf, 'p' + kf + 'Sum')]).then(function (n) { return 1 + n[0] + n[1]; });
       });
+    },
+
+    /* Grups: groups/{CODI} → { name, at } i groups/{CODI}/members/{uid} → { at } */
+    group: function (code) {
+      if (!enabled) return Promise.resolve(null);
+      return db.collection('groups').doc(code).get().then(function (d) { return d.exists ? { code: code, name: d.data().name } : null; });
+    },
+    createGroup: function (code, name) {
+      if (!enabled || !user) return Promise.reject(new Error('Cal un àlies o un compte'));
+      var ref = db.collection('groups').doc(code), b = db.batch();
+      b.set(ref, { name: name, at: ts() });
+      b.set(ref.collection('members').doc(user.uid), { at: ts() });
+      return b.commit();
+    },
+    joinGroup: function (code) {
+      if (!enabled || !user) return Promise.reject(new Error('Cal un àlies o un compte'));
+      var ref = db.collection('groups').doc(code).collection('members').doc(user.uid);
+      return ref.get().then(function (d) { return d.exists ? null : ref.set({ at: ts() }); });
+    },
+    leaveGroup: function (code) {
+      if (!enabled || !user) return Promise.reject(new Error('Cal un àlies o un compte'));
+      return db.collection('groups').doc(code).collection('members').doc(user.uid).delete();
+    },
+    groupMembers: function (code) {
+      return db.collection('groups').doc(code).collection('members').limit(60).get()
+        .then(function (q) { return q.docs.map(function (d) { return d.id; }); });
     },
 
     /* Rànquing total acumulat */

@@ -25,6 +25,7 @@
     s.milestones = s.milestones || {};    // fites de ratxa: dies → dia
     s.bestStreak = s.bestStreak || 0;
     s.friends = s.friends || {};          // amics (uid → dia que es van afegir), per al rànquing d'amics
+    s.groups = s.groups || {};            // grups: codi → { name, t: últim canvi, out: 1 si n'ha sortit }
     s.arxiu = s.arxiu || {};              // reptes anteriors jugats després: dia → punts del primer intent
     s.shared = s.shared || {};            // dies en què s'ha compartit de debò el resultat (segell «Encomanadís»)
     s.accepted = s.accepted || {};
@@ -178,7 +179,8 @@
 
   function eraseAccount(local) {
     clearTimeout(cloud.timer); cloud.ready = false;
-    return B.deleteAccount(allDayKeys()).then(() => {
+    return B.deleteAccount(allDayKeys(), groupCodes()).then(() => {
+      store.groups = {};
       track('compte_esborrat', 'Compte esborrat');
       store.hadGoogle = false;
       if (local) { try { localStorage.removeItem(KEY); } catch (e) { /* ignora */ } location.reload(); return; }
@@ -200,7 +202,7 @@
     const o = JSON.parse(JSON.stringify(store));
     // Dels dies passats no cal guardar les expressions, només els punts
     Object.keys(o.days).forEach(k => { if (k !== P.dayKey()) (o.days[k].levels || []).forEach(l => { if (l) delete l.tokens; }); });
-    delete o.sound; delete o.challenge;
+    delete o.sound; delete o.challenge; delete o.invite;
     B.pushSave(o).catch(e => console.warn('No s’ha pogut desar el progrés al núvol', e));
   }
   // Combina el progrés del núvol amb el d'aquest navegador (sense perdre res de cap dels dos)
@@ -215,6 +217,8 @@
     // Desades antigues sense seenAch: els seus segells ja s'havien vist a l'altre dispositiu
     Object.keys(r.seenAch || r.ach || {}).forEach(id => { store.seenAch[id] = 1; });
     Object.keys(r.friends || {}).forEach(u => { if (!store.friends[u]) store.friends[u] = r.friends[u]; });
+    // Grups: mana l'últim canvi (si n'ha sortit en un altre dispositiu, no hi torna a entrar)
+    Object.keys(r.groups || {}).forEach(c => { if (!store.groups[c] || r.groups[c].t > store.groups[c].t) store.groups[c] = r.groups[c]; });
     Object.keys(r.arxiu || {}).forEach(k => { if (!(k in store.arxiu)) store.arxiu[k] = r.arxiu[k]; });
     ['shared', 'accepted'].forEach(f => Object.keys(r[f] || {}).forEach(k => { store[f][k] = 1; }));
     store.freezes = Math.min(2, Math.max(store.freezes, r.freezes || 0));
@@ -481,6 +485,7 @@
   }
 
   const ICON = {
+    groups: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><path d="M3 19.5c.8-3.3 3-5 6-5s5.2 1.7 6 5"/><path d="M15.5 6a3.2 3.2 0 0 1 0 6M17.5 14.9c1.800.7 3 2.200 3.500 4.600"/></svg>',
     instagram: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>',
     x: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg>',
     close: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -539,12 +544,15 @@
     const hidden = ['entrada', 'joc', 'correccio'].indexOf(state.screen) >= 0 || (state.screen === 'tutorial' && !(state.tutResult && state.tutResult.done));
     document.body.classList.toggle('no-nav', hidden);
     const fresh = ACH.filter(a => store.ach[a.id] && !store.seenAch[a.id]).length;
+    const cur = inGroups() && state.screen === 'ranquing' ? 'grups' : state.screen;
+    // Punt de novetat a Grups: per a qui ja ha acabat algun repte, fins que obre la pestanya
+    const newGroups = C.groups && !store.seenGroups && !groupCodes().length && Object.keys(store.days).some(k => store.days[k].finished);
     const item = (id, label, icon) =>
-      `<button type="button" class="nav-item${state.screen === id ? ' on' : ''}" data-go="${id}"${state.screen === id ? ' aria-current="page"' : ''}>${icon}<span>${label}</span>${id === 'vitrina' && fresh ? `<i class="nav-dot" aria-label="${fresh} ${fresh === 1 ? 'segell nou' : 'segells nous'}"></i>` : ''}</button>`;
+      `<button type="button" class="nav-item${cur === id ? ' on' : ''}" data-go="${id}"${cur === id ? ' aria-current="page"' : ''}>${icon}<span>${label}</span>${id === 'vitrina' && fresh ? `<i class="nav-dot" aria-label="${fresh} ${fresh === 1 ? 'segell nou' : 'segells nous'}"></i>` : ''}${id === 'grups' && newGroups ? '<i class="nav-dot" aria-label="novetat"></i>' : ''}</button>`;
     navEl.innerHTML = `<div class="nav-brand">${homeMark}</div>` +
-      item('avui', 'Avui', ICON.today) + item('ranquing', 'Rànquing', ICON.rank) +
+      item('avui', 'Avui', ICON.today) + item('ranquing', 'Rànquing', ICON.rank) + (C.groups ? item('grups', 'Grups', ICON.groups) : '') +
       item('vitrina', 'Vitrina', ICON.trophy) + item('savis', 'Savis', ICON.sages) +
-      item('sobre', 'Contacte', ICON.about) + item('tutorial', 'Tutorial', ICON.help);
+      item('sobre', 'Contacte', ICON.about) + (C.groups ? '' : item('tutorial', 'Tutorial', ICON.help));
   }
 
   function render() {
@@ -759,6 +767,188 @@
     sendText(`Afegeix-me als teus amics de combina ≈ i comparem resultats cada dia.\n\n${inviteURL()}`, () => {}, 'Invitació copiada. Enganxa-la al xat!');
   }
 
+  /* ================= Grups: família, amics =================
+   * S'hi entra amb un codi de 6 consonants (no en surten paraules ni es confon la O amb el zero) o amb
+   * l'enllaç ?grup=CODI. Cal àlies o compte, i 14 anys o més, com al rànquing. */
+  const ABC = 'BCDFGHJKLMNPQRSTVWXYZ', MAX_GROUPS = 8;
+  const groupCodes = () => Object.keys(store.groups).filter(c => !store.groups[c].out).sort((a, b) => store.groups[a].t - store.groups[b].t);
+  const prettyCode = c => c.slice(0, 3) + ' ' + c.slice(3);
+  const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const validCode = c => c.length === 6 && Array.from(c).every(x => ABC.includes(x));
+  function newCode() {
+    const a = new Uint8Array(6), out = [];
+    // Fins a 252 (= 21 × 12) totes les lletres tenen la mateixa probabilitat
+    while (out.length < 6) { crypto.getRandomValues(a); a.forEach(x => { if (x < 252 && out.length < 6) out.push(ABC[x % 21]); }); }
+    return out.join('');
+  }
+  // Grup que es mira al rànquing: el triat, el primer que tingui o '' (amics afegits per enllaç)
+  function currentGroup() {
+    const l = C.groups ? groupCodes() : [];
+    if (state.group === '' && friendUids().length) return '';
+    return l.includes(state.group) ? state.group : l[0] || '';
+  }
+  function setGroup(code, name) {
+    store.groups[code] = { name, t: Date.now() };
+    if (store.invite && store.invite.code === code) delete store.invite;
+    state.group = code; state.members = null;
+    save();
+  }
+  function groupFail(e) {
+    console.warn('Grups', e);
+    toast(e && e.code === 'permission-denied' ? 'No s’ha pogut: torna-ho a provar d’aquí a una estona.' : 'No s’ha pogut connectar. Comprova la connexió.');
+  }
+
+  // Cal sortir al rànquing: si encara no té àlies ni compte, es demana aquí mateix i després continua
+  function withPlayer(fn) {
+    withAge(() => {
+      if (B.user) return fn();
+      state.afterJoin = fn;
+      openModal(`<h2 class="title sm">Tria un àlies</h2>
+        <p class="lead">És el nom que veurà el grup.</p>
+        <form class="name-row" onsubmit="return false">
+          <input class="guest-name" type="text" maxlength="20" autocomplete="nickname" spellcheck="false" placeholder="Un àlies" aria-label="Un àlies (no el teu nom complet)">
+          <button type="button" class="btn btn-primary btn-sm" data-action="guest-join">Continua</button>
+        </form>
+        <div class="or-line"><span>o bé</span></div>
+        <button type="button" class="btn btn-ghost" data-action="signin">${ICON.google}Entra amb Google</button>`);
+      const inp = modalEl.querySelector('input'); if (inp) inp.focus();
+    });
+  }
+  function dismiss() { state.afterJoin = null; if (store.invite) state.inviteShown = true; }
+  function runAfterJoin() { const fn = state.afterJoin; state.afterJoin = null; if (fn) fn(); }
+
+  const inGroups = () => !!C.groups && state.rankScope === 'friends';
+  function groupForms() {
+    const sub = 'onsubmit="this.querySelector(\'button\').click();return false"';
+    return `<form class="field" ${sub}><label class="kicker" for="grp-name">Crea un grup</label>
+        <div class="name-row"><input id="grp-name" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Nom del grup">
+        <button type="button" class="btn btn-primary btn-sm" data-action="group-create">Crea</button></div></form>
+      <div class="or-line"><span>o bé</span></div>
+      <form class="field" ${sub}><label class="kicker" for="grp-code">Tinc un codi</label>
+        <div class="name-row"><input id="grp-code" class="grp-code" type="text" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KTP MRS">
+        <button type="button" class="btn btn-ghost btn-sm" data-action="group-code">Entra</button></div></form>`;
+  }
+  function groupModal() {
+    openModal(`<h2 class="title sm">Juga en grup</h2>
+      <p class="small muted">Amb la família o els amics: us veureu al rànquing d'avui, de la setmana i del mes.</p>
+      ${groupForms()}`);
+  }
+  function tooMany() {
+    if (groupCodes().length < MAX_GROUPS) return false;
+    toast('Pots ser en ' + MAX_GROUPS + ' grups com a màxim.');
+    return true;
+  }
+  function createGroup() {
+    const name = ((document.getElementById('grp-name') || {}).value || '').replace(/\s+/g, ' ').trim();
+    const err = aliasError(name);
+    if (err) return toast(err.replace('L’àlies', 'El nom').replace('un usuari de xarxes', 'un usuari'));
+    if (tooMany()) return;
+    withPlayer(() => {
+      const code = newCode();
+      B.createGroup(code, name).then(() => {
+        track('grup_creat', 'Grup creat');
+        setGroup(code, name);
+        showGroup();
+        openModal(`<p class="kicker gold">Grup creat</p>
+          <h2 class="title sm">${esc(name)}</h2>
+          <p class="grp-big" aria-label="Codi del grup">${prettyCode(code)}</p>
+          <p class="small muted center">Hi pot entrar qui tingui aquest codi.</p>
+          <button type="button" class="btn btn-primary" data-action="group-send">${ICON.share}Envia la invitació</button>`);
+      }).catch(groupFail);
+    });
+  }
+  function enterCode() {
+    const code = cleanCode((document.getElementById('grp-code') || {}).value);
+    if (!validCode(code)) return toast('El codi té 6 lletres, sense vocals.');
+    if (store.groups[code] && !store.groups[code].out) { state.group = code; closeModal(); return showGroup(); }
+    askJoin(code);
+  }
+  // Abans d'entrar-hi es diu quin grup és i què en veuran els altres
+  function askJoin(code) {
+    return B.group(code).then(g => {
+      if (!g) { if (store.invite && store.invite.code === code) { delete store.invite; save(); } return toast('No hi ha cap grup amb aquest codi.'); }
+      openModal(`<p class="kicker gold">T'han convidat a un grup</p>
+        <h2 class="title sm">${esc(g.name)}</h2>
+        <p class="lead">Els qui hi són veuran el teu àlies i els teus punts, i tu els seus.</p>
+        <button type="button" class="btn btn-primary" data-action="group-join" data-code="${code}" data-name="${esc(g.name)}">Entra al grup</button>
+        <button type="button" class="btn-text" data-action="group-no">Ara no</button>`);
+    }).catch(e => { state.inviteShown = true; groupFail(e); });
+  }
+  function joinGroup(code, name) {
+    if (tooMany()) return;
+    withPlayer(() => {
+      B.joinGroup(code).then(() => {
+        track('grup_entrat', 'Entrada a un grup');
+        setGroup(code, name);
+        closeModal();
+        showGroup();
+        toast('Ja ets al grup ' + name + '!');
+      }).catch(groupFail);
+    });
+  }
+  function showGroup() { state.rankScope = 'friends'; if (!store.seenGroups) { store.seenGroups = true; save(); } go('ranquing'); }
+  function sendGroup() {
+    const code = currentGroup(), g = store.groups[code];
+    if (!g) return;
+    track('grup_convidat', 'Invitació a un grup');
+    sendText(`Entra al meu grup de combina ≈: ${g.name}\nCodi: ${prettyCode(code)}\n\n${SITE}/?grup=${code}`, () => {}, 'Invitació copiada. Enganxa-la al xat!');
+  }
+  function leaveModal() {
+    const g = store.groups[currentGroup()];
+    if (!g) return;
+    openModal(`<h2 class="title sm">Surts de ${esc(g.name)}?</h2>
+      <p class="lead">Deixareu de veure-us en aquest grup. Els teus punts no es perden i hi pots tornar amb el codi.</p>
+      <button type="button" class="btn btn-primary" data-action="group-leave" data-code="${currentGroup()}">Surt del grup</button>
+      <button type="button" class="btn-text" data-action="close-modal">M'hi quedo</button>`);
+  }
+  function leaveGroup(code) {
+    B.leaveGroup(code).then(() => {
+      track('grup_sortit', 'Sortida d’un grup');
+      store.groups[code] = { t: Date.now(), out: 1 };
+      state.group = null; state.members = null;
+      save(); closeModal(); render();
+    }).catch(groupFail);
+  }
+
+  // Enllaç ?grup=CODI: es recorda fins que s'accepta o es rebutja; mai no interromp el tutorial ni una partida.
+  // Si es tanca la finestra (dismiss), no torna a sortir fins a la visita següent
+  function readGroup() {
+    let q;
+    try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    if (!q.has('grup')) return;
+    const code = cleanCode(q.get('grup'));
+    q.delete('grup');
+    try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } catch (e) { /* ignora */ }
+    if (!C.groups || !validCode(code)) return;
+    trackSoon('grup_enllac', 'Enllaç de grup obert');
+    if (store.groups[code] && !store.groups[code].out) { state.group = code; state.openGroup = true; return; }
+    store.invite = { code };
+    save();
+  }
+  function maybeInvite() {
+    if (!C.groups || !store.invite || state.inviteShown || state.afterJoin || !online() || !modalEl.hidden) return;
+    if (!['avui', 'resultat', 'ranquing'].includes(state.screen)) { state.inviteWait = 0; return; }
+    if ((state.inviteWait = (state.inviteWait || 0) + 1) < 3) return;   // uns segons a la mateixa pantalla
+    state.inviteWait = 0;
+    askJoin(store.invite.code);
+  }
+
+  // Rànquing › Amics: els grups en fila, el codi i qui ha jugat
+  function groupsBar() {
+    if (!C.groups || state.rankScope !== 'friends') return '';
+    const l = groupCodes(), cur = currentGroup(), nf = friendUids().length;
+    if (!l.length && !nf) return '';
+    const b = (code, label) => `<button type="button" class="${cur === code ? 'on' : ''}" data-group="${code}" aria-pressed="${cur === code}">${esc(label)}</button>`;
+    return `<div class="grp-bar"><div class="seg grp-seg" role="group" aria-label="Grups">${l.map(c => b(c, store.groups[c].name)).join('')}${nf ? b('', 'Altres amics') : ''}</div>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="group-new">+ Grup</button></div>
+      ${cur ? `<div class="grp-line"><p>Codi <b>${prettyCode(cur)}</b><span id="grp-played"></span></p>
+        <button type="button" class="btn btn-primary btn-sm" data-action="group-send">${ICON.share}Convida</button></div>` : ''}`;
+  }
+  function groupLink() {
+    return C.groups && online() && !state.practice && !groupCodes().length
+      ? '<button type="button" class="btn-text" data-go="grups">Juga amb la família o els amics: crea un grup <span aria-hidden="true">→</span></button>' : '';
+  }
+
   /* ================= Convidats: el nom al rànquing sense compte ================= */
   function nameCard(total) {
     if (!online() || B.user) return '';
@@ -791,6 +981,7 @@
       closeModal();
       toast('Fet! Ja surts al rànquing com a ' + name + '.');
       render();
+      runAfterJoin();
     }).catch(e => {
       if (btn) btn.disabled = false;
       authFail('alies', e);
@@ -811,6 +1002,7 @@
     state.reward = null;
     // Un cop al dia, en acabar el repte (el moment de màxima recompensa)
     if (!r || !online() || state.user || store.askedDay === state.dayKey) return;
+    if (C.groups && store.invite) return;   // la invitació al grup ja demana l'àlies
     if (state.anon) return;              // ja surt al rànquing amb el seu nom: no l'atabalem cada dia
     store.askedDay = state.dayKey; save();
     const kicker = r.record ? 'Rècord personal' : r.first ? 'Primer repte completat'
@@ -881,7 +1073,7 @@
   // Normes completes: plegades a la pantalla d'avui, per a qui les vulgui llegir
   function rulesHTML() {
     return `<details class="card rules-box">
-      <summary>Normes i puntuació</summary>
+      <summary>Com es juga: normes i tutorial</summary>
       <ul class="tut-rules">
         <li><b>Cada dia a les 9:00</b>, un repte nou amb <b>5 nivells</b>${state.puzzle && state.puzzle.ver >= 3
           ? ` (de 4 a 6 xifres). Als nivells 4 i 5 la calculadora et diu el resultat, però <b>no a quina distància estàs</b>: ho descobreixes en validar. L'últim és el <b>repte de debò</b>.`
@@ -891,6 +1083,7 @@
         <li><b>Arribar a l'objectiu exacte val 100 punts</b> (500 al dia). Si a més fas servir <b>totes les xifres</b>, guanyes una <b class="gold">estrella ★</b>. Si no hi arribes, <b>cada unitat de distància resta un 10 %</b>: a 1, 90 punts; a 5, 50; a 10 o més, 0.</li>
         <li>Amb el total del dia, aconsegueixes la medalla d'un dels <b>cinc savis</b>. Juga cada dia per allargar la <b>ratxa</b> i guanyar <b>segells</b>.</li>
       </ul>
+      <button type="button" class="btn btn-ghost btn-sm" data-go="tutorial">Torna a fer el tutorial</button>
     </details>`;
   }
 
@@ -1681,6 +1874,7 @@
             <button type="button" class="btn btn-ghost" data-go="desglos">Com ho has resolt</button>
             <button type="button" class="btn btn-primary" data-go="ranquing">Rànquing →</button>
           </div>
+          ${groupLink()}
           ${arxiuButton('En vols més? Juga reptes anteriors')}
           <div class="next-card">
             <div class="countdown-row"><span class="kicker">Nou repte en</span><span class="countdown big" data-countdown></span></div>
@@ -2238,22 +2432,29 @@
       fig = (state.rankTab === 'day' ? `<div class="rk-fig">${statsSlot()}<div id="rank-dist"></div></div>` : periodLine(state.rankTab) + '<div id="podium-slot"></div><div id="total-slot"></div>')
         + myScoreHTML()
         + saveCard('Inicia sessió amb Google per aparèixer al rànquing i no perdre el teu progrés.');
-      body = `<div class="scope">
-          <div class="seg" role="group" aria-label="Qui surt al rànquing">${seg('all', 'Tothom')}${seg('friends', 'Amics' + (nf ? ' · ' + nf : ''))}</div>
-          ${state.rankScope === 'friends' && B.user && nf
+      body = `<div class="scope"${inGroups() ? ' hidden' : ''}>
+          ${C.groups ? '' : `<div class="seg" role="group" aria-label="Qui surt al rànquing">${seg('all', 'Tothom')}${seg('friends', 'Amics' + (nf ? ' · ' + nf : ''))}</div>`}
+          ${C.groups && state.rankScope === 'friends' ? '' : state.rankScope === 'friends' && B.user && nf
             ? `<button type="button" class="btn btn-ghost btn-sm" data-action="invite">${ICON.share}Convida un amic</button>`
             : `<button type="button" class="btn btn-ghost btn-sm" data-action="challenge">${ICON.share}${shareLabel()}</button>`}
         </div>
+        ${groupsBar()}
         <div id="rank-body"><p class="muted center pad">Carregant…</p></div>`;
+    }
+    // Encara sense cap grup: la pestanya és directament per crear-ne un o posar-hi un codi
+    const start = inGroups() && B.enabled && !groupCodes().length && !friendUids().length;
+    if (start) {
+      fig = '';
+      body = `<div class="grp-start"><p class="lead">Juga amb la família o els amics. Us veureu aquí cada dia.</p>${groupForms()}</div>`;
     }
     // Ordinador: a l'esquerra, títol, pestanyes i llista; a la dreta, fixa, la figura i la teva puntuació.
     // Mòbil i tauleta: les meitats no fan caixa i l'ordre dels blocs el posa css/ofici.css
-    return `<section class="screen ranquing">
+    return `<section class="screen ranquing${state.rankScope === 'friends' && currentGroup() ? ' grp-view' : ''}">
       ${header()}
       <div class="rk-left">
         <p class="kicker"><span class="rk-num">Repte nº ${state.puzzle.number}</span>${state.rankTab === 'day' ? '' : `<span class="rk-dates">${periodText(state.rankTab)}</span>`}</p>
-        <h1 class="title">Rànquing</h1>
-        <div role="tablist" class="tabs">${tabs}</div>
+        <h1 class="title">${inGroups() ? 'Grups' : 'Rànquing'}</h1>
+        ${start ? '' : `<div role="tablist" class="tabs">${tabs}</div>`}
         ${body}
       </div>
       <div class="rk-right">${fig}</div>
@@ -2310,13 +2511,43 @@
   }
 
   function hideFig() { ['rank-dist', 'podium-slot'].forEach(id => { const el = document.getElementById(id); if (el) el.hidden = true; }); }
-  function loadRanking() {
+  // Grup: primer qui hi és (es recorda 3 minuts) i després el rànquing d'aquesta gent
+  function loadGroup(code) {
+    const box = document.getElementById('rank-body'), M = state.members;
+    if (!B.user) {
+      hideFig();
+      if (box) box.innerHTML = '<div class="card notice center-notice"><p><b>Torna a entrar per veure el grup.</b></p><button type="button" class="btn btn-primary btn-sm" data-action="group-again">Continua</button></div>';
+      return;
+    }
+    const p = M && M.code === code && Date.now() - M.at < 180000 ? Promise.resolve(M.uids)
+      : B.groupMembers(code).then(uids => { state.members = { code, uids, at: Date.now() }; return uids; });
+    p.then(uids => { if (state.screen === 'ranquing' && state.rankScope === 'friends' && currentGroup() === code) loadRanking(uids); })
+      .catch(e => {
+        if (state.screen !== 'ranquing' || currentGroup() !== code) return;
+        hideFig();
+        const el = document.getElementById('rank-body'), out = e && e.code === 'permission-denied';
+        // Amb un altre compte o un àlies nou encara no n'és membre: ha de tornar a dir que sí
+        if (el) el.innerHTML = out ? '<div class="card notice center-notice"><p><b>Amb aquest compte encara no ets al grup.</b></p><button type="button" class="btn btn-primary btn-sm" data-action="group-again">Entra al grup</button></div>'
+          : '<p class="muted center pad">No s’ha pogut carregar el grup. Comprova la connexió.</p>';
+      });
+  }
+  function loadRanking(members) {
     if (!B.enabled) return;
-    const tab = state.rankTab, scope = state.rankScope;
-    loadPeriodTotal(tab);
+    const tab = state.rankTab, scope = state.rankScope, grp = scope === 'friends' ? currentGroup() : '';
+    if (!members) loadPeriodTotal(tab);
+    if (grp && !members) return loadGroup(grp);
     let uids;
-    if (scope === 'friends') {
+    if (members) uids = members;
+    else if (scope === 'friends') {
       uids = friendUids();
+      if (!uids.length && C.groups) {
+        hideFig();
+        const box = document.getElementById('rank-body');
+        if (box) box.innerHTML = `<div class="card notice center-notice"><p><b>Juga amb la família o els amics.</b></p>
+          <p class="muted small">Crea un grup i envia'ls el codi, o entra al seu. Us veureu aquí cada dia.</p>
+          <button type="button" class="btn btn-primary btn-sm" data-action="group-new">Crea un grup o posa un codi</button></div>`;
+        return;
+      }
       if (!uids.length) {
         hideFig();
         const box = document.getElementById('rank-body');
@@ -2363,7 +2594,7 @@
     }
     if (!cached) p = p.then(res => { rankCacheSet(id, res); return res; });
     p.then(res => {
-      if (state.screen !== 'ranquing' || state.rankTab !== tab || state.rankScope !== scope) return;
+      if (state.screen !== 'ranquing' || state.rankTab !== tab || state.rankScope !== scope || (scope === 'friends' && currentGroup() !== grp)) return;
       const box = document.getElementById('rank-body');
       // El podi va a dalt de tot (sota les pestanyes), perquè al mòbil es vegi a la primera pantalla
       const slot = document.getElementById('podium-slot'), rows = res.rows || [];
@@ -2373,7 +2604,10 @@
       }
       if (box) box.innerHTML = (res.prev && res.prev.length >= 3 && !(res.rows || []).length
         ? `<p class="muted center pad">${tab === 'week' ? 'Setmana nova' : 'Mes nou'}: tothom torna a començar de zero. Sigues el primer!</p>`
-        : rankHTML(rows, tab));
+        : members && !rows.length ? '<p class="muted center pad">Encara no hi ha cap puntuació. Sigues el primer!</p>' : rankHTML(rows, tab))
+        + (members ? '<button type="button" class="btn-text grp-out" data-action="group-out">Surt del grup</button>' : '');
+      const gp = members && document.getElementById('grp-played');
+      if (gp) gp.textContent = members.length < 2 ? ' · només hi ets tu' : tab === 'day' ? ` · ${rows.length} de ${members.length} han jugat` : ` · ${members.length} jugadors`;
       const dist = document.getElementById('rank-dist');
       // loadStats la torna a pintar quan arriba la mitjana exacta del dia
       state.drawDist = () => rows.length ? distHTML(rows, res.counts) : '';
@@ -3042,17 +3276,21 @@
   }
 
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-go],[data-action],[data-tile],[data-key],[data-tab],[data-scope]');
+    const t = e.target.closest('[data-go],[data-action],[data-tile],[data-key],[data-tab],[data-scope],[data-group]');
     if (!t || t.disabled) return;
     if (t.dataset.go) {
       closeModal();
       if (t.dataset.go === 'tutorial') return openTutorial();
+      // Grups i Rànquing són la mateixa pantalla: només canvia de qui és la llista
+      if (C.groups && t.dataset.go === 'ranquing') state.rankScope = 'all';
+      if (t.dataset.go === 'grups') { if (t.closest('.nav')) trackOnce('grups_menu', 'Grups: clic al menú'); else trackOnce('grups_resultat', 'Grups: clic al resultat'); return showGroup(); }
       return go(t.dataset.go);
     }
     if (t.dataset.tile != null) return pressTile(+t.dataset.tile);
     if (t.dataset.key) return press(t.dataset.key);
     if (t.dataset.tab) { state.rankTab = t.dataset.tab; return render(); }
     if (t.dataset.scope) { state.rankScope = t.dataset.scope; return render(); }
+    if (t.dataset.group != null) { state.group = t.dataset.group; return render(); }
     switch (t.dataset.action) {
       case 'aula-level': beginLevel(+t.dataset.level); break;
       case 'aula-new': randomPractice(); render(); break;
@@ -3061,6 +3299,15 @@
       case 'install': install(); break;
       case 'challenge': challenge(); break;
       case 'invite': invite(); break;
+      case 'group-new': groupModal(); break;
+      case 'group-create': createGroup(); break;
+      case 'group-code': enterCode(); break;
+      case 'group-join': joinGroup(t.dataset.code, t.dataset.name); break;
+      case 'group-no': delete store.invite; save(); closeModal(); break;
+      case 'group-send': sendGroup(); break;
+      case 'group-out': leaveModal(); break;
+      case 'group-leave': leaveGroup(t.dataset.code); break;
+      case 'group-again': joinGroup(currentGroup(), store.groups[currentGroup()].name); break;
       case 'profile-save': saveProfile(); break;
       case 'guest-join': guestJoin(t); break;
       case 'guest': store.guest = true; save(); if (!store.seenHelp) openTutorial(); else go('avui'); break;
@@ -3083,18 +3330,18 @@
         store.sound = store.sound === false; save();
         if (window.Sound) { Sound.on = store.sound; if (Sound.on) Sound.settle(); }
         render(); break;
-      case 'close-modal': closeModal(); break;
+      case 'close-modal': dismiss(); closeModal(); break;
       case 'tut-exit': store.seenHelp = true; save(); go('avui'); break;
       case 'tut-again': openTutorial(); break;
       case 'tut-finish': play(); break;
     }
   });
 
-  modalEl.addEventListener('click', e => { if (e.target === modalEl) closeModal(); });
+  modalEl.addEventListener('click', e => { if (e.target === modalEl) { dismiss(); closeModal(); } });
 
   /* Teclat (ordinador) */
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !modalEl.hidden) return closeModal();
+    if (e.key === 'Escape' && !modalEl.hidden) { dismiss(); return closeModal(); }
     if ((state.screen !== 'joc' && state.screen !== 'tutorial') || !modalEl.hidden) return;
     const st = ctx().st;
     if (!st || !st.startAt || st.done) {
@@ -3155,6 +3402,7 @@
         if (state.screen !== 'entrada' && state.screen !== 'tutorial') go('avui');
       }
     }
+    maybeInvite();
   }, 1000);
 
   /* ================= Inici ================= */
@@ -3168,6 +3416,7 @@
         return go('joc');
       }
     }
+    if (state.openGroup) { state.openGroup = false; return showGroup(); }
     go('avui');
   }
 
@@ -3178,6 +3427,7 @@
   }
 
   applyFreezes();
+  readGroup();
   readRef();
   readChallenge();
   loadChallenger();
@@ -3214,6 +3464,7 @@
     }
     if (u) setTimeout(askExistingConsent, 1500);
     if (u) setTimeout(checkPeriodSeals, 4000);
+    if (u && !u.anon && state.afterJoin) setTimeout(runAfterJoin, 0);   // ha entrat amb Google per anar a un grup
     if (!state.screen) firstScreen();
     else if (state.screen === 'entrada' && u) {
       if (!store.seenHelp) openTutorial(); else resumeOrHome();
