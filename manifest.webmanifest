@@ -1,7 +1,7 @@
 {
   "name": "combina ≈ · el repte diari de càlcul",
   "short_name": "combina ≈",
-  "description": "Repte diari gratuït de càlcul mental i jerarquia d'operacions en català. 5 nivells en 2 minuts.",
+  "description": "Repte diari gratuït de càlcul mental i jerarquia d'operacions en català. 5 nivells en menys de 5 minuts.",
   "lang": "ca",
   "id": "./",
   "start_url": "./?app=1",

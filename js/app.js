@@ -708,7 +708,7 @@
     const who = `<b class="chalk">${esc(ch.name || 'Un amic')}</b>`;
     const today = ch.day === state.dayKey, pts = ch.total != null ? `<b class="gold">${ch.total} punts</b>` : '';
     let msg;
-    if (today && pts) msg = `${who} et repta: ha fet ${pts} al repte d'avui.<small>Pots superar-ho?</small>`;
+    if (today && pts) msg = `${who} et repta: ha fet ${pts} al repte d'avui.<small>Podràs igualar-ho?</small>`;
     else if (today) msg = `${who} et repta al repte d'avui.<small>A veure qui fa més punts!</small>`;
     else msg = `${who} ${pts ? 'va fer ' + pts + ' ahir' : 't’ha reptat'}.<small>Avui hi ha un repte nou: a veure qui en fa més!</small>`;
     return `<div class="card challenge">${ringHTML(ch.name || '?', ch.avatar, 'lg')}<p>${msg}</p></div>`;
@@ -726,28 +726,37 @@
       <button type="button" class="btn btn-ghost btn-sm" data-action="challenge">${ICON.share}Comparteix</button></div>`;
   }
 
-  // ref: d'on surt l'enllaç (share, repte...). Qui l'obre genera l'esdeveniment anònim «arribada_<ref>» (readRef) i prou.
-  function challengeURL(ref) {
-    const d = day(), p = new URLSearchParams({ r: String(P.challengeNumber(state.dayKey)) });
-    if (B.user) p.set('de', B.user.uid);
-    else if (d.finished) p.set('p', String(totalOf(d)));
-    if (ref) p.set('ref', ref);
-    return location.origin + location.pathname + '?' + p.toString();
+  // Enllaç personal: només per convidar algú a «Amics» (sense el codi no se'l pot afegir).
+  // El resultat es comparteix sempre amb l'adreça neta (SITE): una cua de lletres i números fa desconfiar.
+  // ref: qui obre l'enllaç genera l'esdeveniment anònim «arribada_<ref>» (readRef) i prou.
+  const SITE = 'https://combina.cat';
+  function inviteURL() {
+    return SITE + '/?' + new URLSearchParams({ r: String(P.challengeNumber(state.dayKey)), de: B.user.uid, ref: 'amic' });
   }
 
-  function shareOut(text, url, copied) {
-    const done = () => { if (day().finished) markShared(); };
-    if (navigator.share) navigator.share({ title: 'combina ≈', text: text, url: url }).then(done, () => {});
-    else if (navigator.clipboard) navigator.clipboard.writeText(text + '\n' + url).then(() => { toast(copied); done(); }, () => toast(url));
-    else toast(url);
+  // Un sol text, sense imatge: al mòbil s'obre el menú de compartir; a l'ordinador es copia
+  function sendText(text, done, copied) {
+    const copy = () => {
+      const ko = () => openModal(`<p class="kicker">Copia el missatge</p><pre class="share-msg">${esc(text)}</pre>`);
+      if (!navigator.clipboard) return ko();
+      navigator.clipboard.writeText(text).then(() => { toast(copied); done(); }, ko);
+    };
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      navigator.share({ text }).then(done, err => { if (!err || err.name !== 'AbortError') copy(); });
+    } else copy();
   }
 
+  // Botons de compartir de fora del resultat (rànquing, perfil): el mateix missatge que al resultat
   function challenge() {
-    const d = day(), n = state.puzzle.number;
-    const text = d.finished ? `He fet ${totalOf(d)} punts al repte nº ${n} de combina ≈. Em pots superar?`
-      : `T'atreveixes amb el repte nº ${n} de combina ≈? Cinc nivells de càlcul, un repte cada dia.`;
     track('repte-amic-enviat', 'Repte a un amic');
-    shareOut(text, challengeURL('repte'), 'Enllaç de repte copiat. Envia’l a qui vulguis!');
+    sendMessage();
+  }
+  const shareLabel = () => day().finished ? 'Comparteix el teu resultat!' : 'Comparteix el repte';
+
+  function invite() {
+    if (!B.user) return;
+    track('amic-convidat', 'Invitació a Amics');
+    sendText(`Afegeix-me als teus amics de combina ≈ i comparem resultats cada dia.\n\n${inviteURL()}`, () => {}, 'Invitació copiada. Enganxa-la al xat!');
   }
 
   /* ================= Convidats: el nom al rànquing sense compte ================= */
@@ -842,7 +851,7 @@
         <button type="button" class="icon-btn" data-action="tut-exit" aria-label="Surt del tutorial">${ICON.back}</button>
         <div class="game-progress"><p class="kicker">${store.seenHelp ? 'Tutorial' : 'Escalfament'} · sense rellotge</p><div class="tut-dots" aria-hidden="true">${dots}</div></div>
       </header>
-      ${store.seenHelp ? '' : `<div class="tut-intro"><p class="tut-brand">${wordmark}<span class="kicker">El repte diari de càlcul · 5 nivells, 2 minuts</span></p>${challengeCard()}</div>`}
+      ${store.seenHelp ? '' : `<div class="tut-intro"><p class="tut-brand">${wordmark}<span class="kicker">El repte diari de càlcul · 5 nivells, menys de 5 minuts</span></p>${challengeCard()}</div>`}
       ${done ? tutorialDone() : `
       <div class="game">
         <div class="game-main">
@@ -1665,6 +1674,7 @@
           ${statsSlot()}${distCard()}
           <section class="card bars" aria-label="Punts per nivell">${bars}
             <p class="muted small">${ex ? ex + (ex === 1 ? ' resultat exacte (en or)' : ' resultats exactes (en or)') : 'Cap resultat exacte avui'}${starsOf(d) ? ` · <b class="gold">${starsOf(d)} ★</b> amb totes les xifres` : ''}. Ratxa: <b class="chalk">${s} ${s === 1 ? 'dia' : 'dies'}</b>.</p>
+            <button type="button" class="btn-text" data-action="share-image">Imatge per a Instagram</button>
           </section>
           ${state.anon ? saveCard('<b class="chalk">Jugues com a ' + esc(state.anon.name) + '.</b> Inicia sessió amb Google per no perdre la ratxa i els segells si canvies de mòbil.') : ''}
           <div class="cta-row">
@@ -1987,10 +1997,10 @@
     const brag = cardBrag();
     if (brag) {
       g.font = `600 42px ${SANS}`; g.fillStyle = '#E6B85C'; g.fillText(brag, W / 2, 1842);
-      g.fillStyle = '#ECE8DF'; g.font = `600 36px ${SANS}`; g.fillText('Supera’m a combina.cat', W / 2, 1902);
+      g.fillStyle = '#ECE8DF'; g.font = `600 36px ${SANS}`; g.fillText('Iguala’m a combina.cat', W / 2, 1902);
     } else {
       g.fillStyle = '#E6B85C'; g.font = `600 42px ${SANS}`;
-      g.fillText('Supera’m a combina.cat', W / 2, 1862);
+      g.fillText('Iguala’m a combina.cat', W / 2, 1862);
     }
     return new Promise(ok => cv.toBlob(ok, 'image/png'));
   }
@@ -2021,50 +2031,41 @@
     state.card = c;
     return c.ready;
   }
+  // Tres línies i l'adreça neta, sense cap frase: qui l'envia ja hi posarà les seves paraules.
+  // Què és el joc ho explica la previsualització de l'enllaç (etiquetes og: d'index.html).
   function shareMessage() {
-    const t = totalOf(day());
-    // Crida a igualar (no a superar): convida sense humiliar, i qui rep el missatge té un objectiu concret
-    const b = bragInfo(t), hook = b ? `He fet ${t} punts al combina ≈ d’avui. Podràs igualar-me?\n\n` : '';
-    return hook + shareText() + '\n' + challengeURL('share');
+    return (day().finished ? shareText()
+      : `combina ≈ nº ${state.puzzle.number}\nCinc nivells de càlcul, un repte cada dia.`) + '\n\n' + SITE;
   }
-  function copyMessage() {
-    try { if (navigator.clipboard) return navigator.clipboard.writeText(shareMessage()).then(() => true, () => false); } catch (e) { /* sense porta-retalls */ }
-    return Promise.resolve(false);
+  function sendMessage() {
+    const fin = day().finished;
+    sendText(shareMessage(), () => { if (fin) markShared(); }, fin ? 'Resultat copiat. Enganxa’l al xat!' : 'Missatge copiat. Enganxa’l al xat!');
+  }
+  function shareResult() {
+    if (bragOn(totalOf(day()))) trackOnce('brag_clic', 'Repte enviat als amics (bon resultat)');
+    track('resultat_compartit', 'Resultat compartit');
+    sendMessage();
   }
 
-  function shareResult() {
+  // La imatge, a part i només per a qui la vol (històries d'Instagram)
+  function shareImage() {
     const c = state.card;
-    if (bragOn(totalOf(day()))) trackOnce('brag_clic', 'Repte enviat als amics (bon resultat)');
-    // Mòbil: imatge i missatge junts al menú del sistema (WhatsApp, Instagram, X…)
-    if (c && c.file && navigator.canShare && navigator.canShare({ files: [c.file] })) {
-      track('resultat_compartit', 'Resultat compartit');
-      copyMessage();   // per si l'app triada només agafa la imatge (Instagram): el text queda copiat
-      // title buit: a l'iPhone, segons alguns desenvolupadors, ajuda les apps que reben la imatge (no documentat per Apple)
-      navigator.share({ files: [c.file], title: '', text: shareMessage() }).then(markShared, err => {
-        if (err && err.name === 'AbortError') return;
-        // Alguns navegadors no deixen compartir fitxers amb text: com a mínim el missatge amb l'enllaç
-        if (navigator.share) navigator.share({ text: shareMessage() }).then(markShared, () => {});
-      });
+    track('imatge_compartida', 'Imatge del resultat');
+    if (c && c.file && navigator.canShare && navigator.canShare({ files: [c.file] }) && matchMedia('(pointer: coarse)').matches) {
+      navigator.share({ files: [c.file] }).then(markShared, err => { if (!err || err.name !== 'AbortError') cardModal(); });
       return;
     }
-    // Ordinador (o targeta encara no llesta): vista prèvia, descàrrega i missatge copiat
     cardModal();
   }
 
   async function cardModal() {
-    track('resultat_compartit', 'Resultat compartit');
-    openModal('<p class="kicker">Comparteix el teu resultat</p><div class="card-prev"><p class="muted small">Preparant la targeta…</p></div>');
-    const [c, copied] = await Promise.all([prepareCard(), copyMessage()]);
+    openModal('<p class="kicker">Imatge del resultat</p><div class="card-prev"><p class="muted small">Preparant la imatge…</p></div>');
+    const c = await prepareCard();
     if (modalEl.hidden) return;
-    const canFiles = !!(c && c.file && navigator.canShare && navigator.canShare({ files: [c.file] }));
-    openModal(`<p class="kicker">Comparteix el teu resultat</p>
-      ${c ? `<div class="card-prev"><img src="${c.url}" alt="Targeta amb la puntuació del repte nº ${state.puzzle.number}" width="1080" height="1920"></div>`
-        : '<p class="muted small">No s’ha pogut crear la imatge en aquest navegador, però pots enviar el missatge.</p>'}
-      <pre class="share-msg">${esc(shareMessage())}</pre>
-      ${canFiles ? `<button type="button" class="btn btn-gold" data-action="share">${ICON.share}Comparteix</button>` : ''}
-      ${c && !canFiles ? `<button type="button" class="btn btn-gold" data-action="card-download">Descarrega la imatge</button>` : ''}
-      <button type="button" class="btn btn-ghost" data-action="copy-msg">${copied ? 'Missatge copiat ✓' : 'Copia el missatge'}</button>
-      <p class="muted small center">${canFiles ? 'Tria WhatsApp, Instagram, X… al menú del mòbil.' : 'Envia la imatge i enganxa el missatge (amb l’enllaç) al xat o a la xarxa que vulguis.'}</p>`);
+    openModal(`<p class="kicker">Imatge del resultat</p>
+      ${c ? `<div class="card-prev"><img src="${c.url}" alt="Targeta amb la puntuació del repte nº ${state.puzzle.number}" width="1080" height="1920"></div>
+      <button type="button" class="btn btn-gold" data-action="card-download">Descarrega la imatge</button>`
+        : '<p class="muted small">No s’ha pogut crear la imatge en aquest navegador.</p>'}`);
   }
   function cardDownload() {
     const c = state.card;
@@ -2239,7 +2240,9 @@
         + saveCard('Inicia sessió amb Google per aparèixer al rànquing i no perdre el teu progrés.');
       body = `<div class="scope">
           <div class="seg" role="group" aria-label="Qui surt al rànquing">${seg('all', 'Tothom')}${seg('friends', 'Amics' + (nf ? ' · ' + nf : ''))}</div>
-          <button type="button" class="btn btn-ghost btn-sm" data-action="challenge">${ICON.share}Comparteix el teu resultat!</button>
+          ${state.rankScope === 'friends' && B.user && nf
+            ? `<button type="button" class="btn btn-ghost btn-sm" data-action="invite">${ICON.share}Convida un amic</button>`
+            : `<button type="button" class="btn btn-ghost btn-sm" data-action="challenge">${ICON.share}${shareLabel()}</button>`}
         </div>
         <div id="rank-body"><p class="muted center pad">Carregant…</p></div>`;
     }
@@ -2318,8 +2321,9 @@
         hideFig();
         const box = document.getElementById('rank-body');
         if (box) box.innerHTML = `<div class="card notice center-notice"><p><b>Encara no tens amics al rànquing.</b></p>
-          <p class="muted small">Envia el teu enllaç de repte: quan un amic l'obri, us podreu comparar aquí. Demana-li que te n'enviï un a tu també!</p>
-          <button type="button" class="btn btn-primary btn-sm" data-action="challenge">${ICON.share}Comparteix el teu resultat!</button></div>`;
+          <p class="muted small">${B.user ? 'Envia el teu enllaç personal: qui l’obri et tindrà a la seva llista. Demana-li el seu i us veureu tots dos.'
+            : 'Per convidar algú, primer has de sortir al rànquing: acaba el repte i tria un àlies, o inicia sessió amb Google.'}</p>
+          ${B.user ? `<button type="button" class="btn btn-primary btn-sm" data-action="invite">${ICON.share}Convida un amic</button>` : ''}</div>`;
         return;
       }
       if (B.user) uids = uids.concat(B.user.uid);
@@ -2392,11 +2396,11 @@
   }
   function periodLine(tab) { return `<p class="muted small period-line">${periodText(tab)}</p>`; }
 
-  /* Partides de la setmana o del mes (només a l'ordinador): suma dels recomptes diaris (stats).
+  /* Partides de la setmana o del mes: suma dels recomptes diaris (stats).
    * Els dies passats ja no canvien: es desen i cada aparell els llegeix un sol cop. */
   const TOT_KEY = 'combina.total.v1';
   function loadPeriodTotal(tab) {
-    if (tab === 'day' || !wideRank()) return;
+    if (tab === 'day') return;
     let past = {};
     try { past = JSON.parse(localStorage.getItem(TOT_KEY)) || {}; } catch (e) { /* sense còpia */ }
     const start = periodStart(tab), today = state.dayKey, days = [];
@@ -2412,7 +2416,7 @@
       try { localStorage.setItem(TOT_KEY, JSON.stringify(keep)); } catch (e) { /* ple: no passa res */ }
       const n = ns.reduce((a, b) => a + b, 0), slot = document.getElementById('total-slot');
       if (!slot || !n || state.rankTab !== tab) return;
-      slot.innerHTML = `<p class="day-stats">${tab === 'week' ? 'Aquesta setmana' : 'Aquest mes'} ${n === 1 ? "s'ha jugat" : "s'han jugat"} <b>${String(n).replace(/B(?=(d{3})+(?!d))/g, ' ')}</b> ${n === 1 ? 'partida' : 'partides'}</p>`;
+      slot.innerHTML = `<p class="day-stats">${tab === 'week' ? 'Aquesta setmana' : 'Aquest mes'} ${n === 1 ? "s'ha jugat" : "s'han jugat"} <b>${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}</b> ${n === 1 ? 'partida' : 'partides'}</p>`;
     }).catch(e => console.warn('Total de partides no disponible', e));
   }
 
@@ -2756,7 +2760,7 @@
           <div class="av-colors">${SV.list.map((s, k) => `<button type="button" data-av-c="${k}" style="background:${s.color}" aria-label="Color ${s.colorName}"></button>`).join('')}</div>
         </div>
         <button type="button" class="btn btn-primary" data-action="profile-save">Desa el perfil</button>
-        <button type="button" class="btn btn-ghost" data-action="challenge">${ICON.share}Comparteix el teu resultat!</button>
+        <button type="button" class="btn btn-ghost" data-action="challenge">${ICON.share}${shareLabel()}</button>
         ${stats}
         ${me.anon ? `<p class="muted small">Jugues com a convidat: la ratxa i els segells només es guarden en aquest navegador.</p>
           <button type="button" class="btn btn-ghost" data-action="signin">${ICON.google}Guarda-ho tot amb Google</button>`
@@ -3056,6 +3060,7 @@
       case 'calc': store.calc = t.dataset.calc === '1'; save(); track(store.calc ? 'aula_amb_calculadora' : 'aula_sense_calculadora', 'Calculadora aula'); render(); break;
       case 'install': install(); break;
       case 'challenge': challenge(); break;
+      case 'invite': invite(); break;
       case 'profile-save': saveProfile(); break;
       case 'guest-join': guestJoin(t); break;
       case 'guest': store.guest = true; save(); if (!store.seenHelp) openTutorial(); else go('avui'); break;
@@ -3071,7 +3076,7 @@
       case 'pause': state.flash++; go('avui'); break;
       case 'contact-send': sendContact(); break;
       case 'share': shareResult(); break;
-      case 'copy-msg': copyMessage().then(ok => { t.textContent = ok ? 'Missatge copiat ✓' : 'No s’ha pogut copiar'; if (ok) markShared(); }); break;
+      case 'share-image': shareImage(); break;
       case 'card-download': cardDownload(); break;
       case 'profile': profileModal(); break;
       case 'sound':

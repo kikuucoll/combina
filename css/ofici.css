@@ -241,8 +241,8 @@ button.chip:hover, .btn-ghost:hover { border-color: #4A525E; box-shadow: none; }
 
 /* ---------- Rànquing: mòbil i tauleta, una columna ---------- */
 .rk-left, .rk-right, .rk-fig { display: contents; }
-.rk-me, #total-slot, .rk-dates { display: none; }
-.ranquing .period-line, #podium-slot { order: 1; }
+.rk-me, .rk-dates, #total-slot:empty { display: none; }
+.ranquing .period-line, #podium-slot, #total-slot { order: 1; }
 .ranquing .scope { order: 2; }
 .ranquing .save-card { order: 3; }
 .ranquing #stats-slot { order: 4; }
