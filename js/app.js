@@ -538,6 +538,8 @@
     state.screen = screen;
     render();
     window.scrollTo(0, 0);
+    // Una sola finestra en acabar (la de compartir): l'àlies es demana en obrir el rànquing, on té sentit
+    if (screen === 'ranquing' && state.askLater) setTimeout(askNameNow, 400);
   }
 
   function renderNav() {
@@ -745,14 +747,15 @@
   }
 
   // Un sol text, sense imatge: al mòbil s'obre el menú de compartir; a l'ordinador es copia
-  function sendText(text, done, copied) {
+  function sendText(text, done, copied, after) {
+    const fin = () => { if (after) after(); };
     const copy = () => {
       const ko = () => openModal(`<p class="kicker">Copia el missatge</p><pre class="share-msg">${esc(text)}</pre>`);
       if (!navigator.clipboard) return ko();
-      navigator.clipboard.writeText(text).then(() => { toast(copied); done(); }, ko);
+      navigator.clipboard.writeText(text).then(() => { toast(copied); done(); fin(); }, ko);
     };
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-      navigator.share({ text }).then(done, err => { if (!err || err.name !== 'AbortError') copy(); });
+      navigator.share({ text }).then(() => { done(); fin(); }, err => { if (!err || err.name !== 'AbortError') copy(); else fin(); });
     } else copy();
   }
 
@@ -1018,11 +1021,18 @@
     if (!r || !online() || state.user || store.askedDay === state.dayKey) return;
     if (C.groups && store.invite) return;   // la invitació al grup ja demana l'àlies
     if (state.anon) return;              // ja surt al rànquing amb el seu nom: no l'atabalem cada dia
-    store.askedDay = state.dayKey; save();
     const kicker = r.record ? 'Rècord personal' : r.first ? 'Primer repte completat'
       : state.celebrations.length ? state.celebrations[0].title : 'Repte nº ' + state.puzzle.number + ' completat';
-    // Just després de veure la puntuació: missatge a sobre amb el nom o Google
-    setTimeout(() => { if (state.screen === 'resultat' && modalEl.hidden && !B.user) nameModal(kicker, r.total); }, reduceMotion ? 300 : 900);
+    // Primer, el moment de compartir, sense res a sobre. L'àlies es demana en obrir el rànquing (v32)
+    state.askLater = { kicker, total: r.total };
+  }
+  function askNameNow() {
+    const a = state.askLater;
+    if (!a || B.user || state.anon || !modalEl.hidden) return;
+    state.askLater = null;
+    store.askedDay = state.dayKey; save();
+    track('alies_finestra_vista', 'Finestra de l’àlies vista');
+    nameModal(a.kicker, a.total);
   }
 
   function nameModal(kicker, total) {
@@ -1035,7 +1045,7 @@
       </form>
       <div class="or-line"><span>o bé</span></div>
       <button type="button" class="btn btn-ghost" data-action="signin">${ICON.google}Entra amb Google i desa la teva ratxa</button>
-      <button type="button" class="btn-text" data-action="close-modal">Ara no</button>`);
+      <button type="button" class="btn-text" data-action="alias-no">Ara no</button>`);
     const inp = modalEl.querySelector('.guest-name');
     if (inp) inp.focus();
   }
@@ -1819,7 +1829,9 @@
       fill.classList.add('complete');
       const rr = view.querySelector('.rank-reveal');
       if (rr) rr.classList.add('show');
+      const fresh = !!state.reward;
       maybeAskSignin();
+      if (fresh) setTimeout(shareMoment, reduceMotion ? 300 : 1000);
     };
     // Un sol recorregut continu, a velocitat constant, de 0 al total
     const dur = Math.min(4200, 1600 + total * 2.6);
@@ -1915,37 +1927,46 @@
     return { kind: I && I.pct >= 90 ? 'top' : 'above', I };
   }
   function bragOn(total) { return !!bragInfo(total); }
+
+  /* El millor moment del dia (v32): cadascú comparteix el que el fa sentir orgullós, no una nota.
+   * Per ordre: dia perfecte · rècord personal · del 10 % millor · Gauss · millor que ahir ·
+   * ratxa de 3+ dies · 2+ exactes · totes les xifres · 1 exacte. Si no n'hi ha cap, només la graella.
+   * lead: el titular de la targeta del resultat · line: la línia del missatge que es comparteix. */
+  function momentOf(d) {
+    const total = totalOf(d), MAX = maxTotal(), s = streak(), ex = exactOf(d), st = starsOf(d);
+    const others = Object.keys(store.days).filter(k => k !== state.dayKey && store.days[k].finished);
+    const best = others.reduce((m, k) => Math.max(m, store.days[k].total || 0), -1);
+    const y = store.days[P.addDays(state.dayKey, -1)], diff = y && y.finished ? total - (y.total || 0) : 0;
+    const I = distInfo();
+    if (total >= MAX) return { kind: 'perfect', lead: 'Dia perfecte!', line: `Dia perfecte: ${MAX} punts ✨` };
+    if (best >= 0 && total > best) return { kind: 'record', lead: 'Rècord personal!', line: `Rècord personal: ${total} punts 📈` };
+    if (I && (I.mode === 'up' || I.mode === 'top') && I.pct >= 90) {
+      const p = Math.max(1, 100 - I.pct);
+      return { kind: 'top', lead: `Ets del ${p} % millor d’avui!`, line: `Del ${p} % millor d’avui 🏅` };
+    }
+    if (SV.rankFor(total).key === 'gauss') return { kind: 'gauss', lead: 'Avui ets Gauss!', line: `Avui soc Gauss: ${total} punts` };
+    if (diff > 0) return { kind: 'better', lead: `${diff} punts més que ahir!`, line: `+${diff} punts més que ahir 📈` };
+    if (s >= 3) return { kind: 'streak', lead: `${s} dies seguits!`, line: `🔥 ${s} dies seguits` };
+    if (ex >= 2) return { kind: 'exact', lead: `${ex} nivells exactes!`, line: `🎯 ${ex} nivells exactes` };
+    if (st >= 1) return { kind: 'star', lead: 'Amb totes les xifres!', line: `⭐ ${st} ${st === 1 ? 'nivell' : 'nivells'} amb totes les xifres` };
+    if (ex === 1) return { kind: 'exact', lead: 'Un nivell exacte!', line: '🎯 1 nivell exacte' };
+    return { kind: 'none', lead: 'Repte completat!', line: '' };
+  }
+
+  // Pantalla del resultat: un sol bloc i un sol botó gran per compartir, per a tothom (v32)
   function bragCard(total) {
-    const b = bragInfo(total);
-    if (!b) return '';
-    // Com el requadre de «Continua amb Google» del rànquing: una frase i un sol botó (l'estratègia de Wordle)
-    // good = 350–429, o 430+ quan les dades del dia diuen que és per sota de la mitjana
-    const I = b.I, lead = {
-      perfect: 'Dia perfecte.',
-      top: `Ets del ${I ? Math.max(1, 100 - I.pct) : 10} % millor d’avui.`,
-      above: 'Estàs per sobre de la mitjana.',
-      good: 'Un resultat de categoria!'
-    }[b.kind];
-    trackOnce('brag_vist', 'Targeta de bon resultat vista');
-    return `<div class="card notice share-card" id="brag-slot">
-        <p class="share-lead">${lead}</p>
+    if (state.practice) return plainShare();
+    const m = momentOf(day());
+    if (bragOn(total)) trackOnce('brag_vist', 'Targeta de bon resultat vista');
+    trackOnce('compartir_vist', 'Botó de compartir vist');
+    return `<div class="card notice share-card moment-card" id="brag-slot">
+        <p class="share-lead">${m.lead}</p>
         <p class="share-marks" aria-hidden="true">${marksOf(day())}</p>
-        <p class="small">Fes que tothom ho sàpiga!</p>
-        <button type="button" class="btn btn-primary btn-sm" data-action="share">${ICON.share}Comparteix</button>
+        <button type="button" class="btn btn-primary" data-action="share">${ICON.share}Comparteix-ho</button>
         ${shareProgress()}
       </div>`;
   }
-  // Per sota de 350: un ànim i una crida a entrenar amb els reptes anteriors (compartir queda com a enllaç discret)
-  function lowCard() {
-    if (state.practice) return plainShare();
-    return `<div class="card notice share-card" id="brag-slot">
-        <p class="share-lead">Ben jugat!</p>
-        <p class="share-marks" aria-hidden="true">${marksOf(day())}</p>
-        <p class="small">Entrena amb els reptes dels dies anteriors. Cada partida et fa més àgil.</p>
-        <button type="button" class="btn btn-primary btn-sm" data-go="arxiu">Entrena amb reptes anteriors <span aria-hidden="true">→</span></button>
-        <button type="button" class="btn-text" data-action="share">${ICON.share}Comparteix el resultat</button>
-      </div>`;
-  }
+  function lowCard() { return plainShare(); }
   function plainShare() {
     return `<button type="button" class="btn btn-gold" data-action="share">${ICON.share}Comparteix el teu resultat</button>${shareProgress()}`;
   }
@@ -1965,10 +1986,12 @@
   }
   // Targeta d'emojis: es copia al porta-retalls i, al mòbil, s'obre el menú de compartir
   function shareText() {
-    const d = day(), total = totalOf(d), r = SV.rankFor(total);
     // ⭐ totes les xifres · 🟢 exacte (100) · 🟡 ha puntuat · 🔴 0 punts
-    const marks = marksOf(d), s = streak();
-    return `combina ≈ nº ${state.puzzle.number}\n${marks}\n${total}/${maxTotal()} · ${r.name}${s > 1 ? ` · 🔥${s}` : ''}`;
+    // Sense nota ni savi (si no és Gauss): només el millor moment del dia i, si n'hi ha, la ratxa (v32)
+    const d = day(), marks = marksOf(d), s = streak(), m = momentOf(d);
+    let line = m.line;
+    if (s >= 2 && m.kind !== 'streak') line = line ? `${line} · 🔥${s}` : `🔥 ${s} dies seguits`;
+    return `combina ≈ nº ${state.puzzle.number}\nEl repte diari de càlcul mental\n\n${marks}${line ? '\n' + line : ''}`;
   }
 
 
@@ -2002,12 +2025,7 @@
         msg = best > total ? `Cada repte entrena el càlcul: la teva millor marca és <b class="chalk">${best}</b>. Demà, cinc nivells nous!` : 'Cada repte entrena el càlcul. Demà, cinc nivells nous!';
       }
     }
-    // Lloc al rànquing (1 + quants han fet més punts): només si hi surt i queda per sobre de la mitjana,
-    // com el percentatge (per sota no es donen xifres que desanimin)
-    if (B.user && (mode === 'up' || mode === 'top') && total < MAX) {
-      const place = x.n - x.below - x.ties + 1;
-      if (place >= 1) msg += ` Ets el <b>${ordinal(place)}</b> de ${String(x.n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}.`;
-    }
+    // Sense posició ni total del rànquing (v32): no quadra amb les partides jugades i podia semblar manipulat
     return { x, total, MAX, mu, sd, pct, mode, msg };
   }
 
@@ -2061,7 +2079,7 @@
         ${axis}${goal}${me}
       </svg>`;
     return `<div id="dist-slot"><section class="card dist-card ${mode}" style="--rc:${RC};--rrgb:${rk.rgb}" aria-label="Com has quedat avui">
-      <div class="coll-head"><p class="kicker">La campana de Gauss d'avui</p><p class="muted small">${x.n} al rànquing</p></div>
+      <div class="coll-head"><p class="kicker">La campana de Gauss d'avui</p></div>
       ${svg}
       <p class="dist-msg">${msg}</p>
     </section></div>`;
@@ -2251,16 +2269,37 @@
   // Què és el joc ho explica la previsualització de l'enllaç (etiquetes og: d'index.html).
   function shareMessage() {
     return (day().finished ? shareText()
-      : `combina ≈ nº ${state.puzzle.number}\nCinc nivells de càlcul, un repte cada dia.`) + '\n\n' + SITE;
+      : `combina ≈ nº ${state.puzzle.number}\nCinc nivells de càlcul, un repte cada dia.`) + '\n\nJuga-hi! 👉 ' + SITE;
   }
-  function sendMessage() {
+  function sendMessage(after) {
     const fin = day().finished;
-    sendText(shareMessage(), () => { if (fin) markShared(); }, fin ? 'Resultat copiat. Enganxa’l al xat!' : 'Missatge copiat. Enganxa’l al xat!');
+    sendText(shareMessage(), () => { if (fin) markShared(); }, fin ? 'Resultat copiat. Enganxa’l al xat!' : 'Missatge copiat. Enganxa’l al xat!', after);
   }
-  function shareResult() {
+  function shareResult(btn) {
     if (bragOn(totalOf(day()))) trackOnce('brag_clic', 'Repte enviat als amics (bon resultat)');
-    track('resultat_compartit', 'Resultat compartit');
+    const fromModal = !!(btn && btn.closest && btn.closest('.share-moment'));
+    track(fromModal ? 'resultat_compartit_finestra' : 'resultat_compartit', 'Resultat compartit');
+    if (fromModal) closeModal();
     sendMessage();
+  }
+
+  /* En acabar la partida (v32): abans de res més, el missatge tal com arribarà al grup i un sol botó.
+   * Una vegada al dia, només si encara no s'ha compartit. L'àlies es demana després. */
+  function shareMoment() {
+    if (state.practice || state.screen !== 'resultat' || !modalEl.hidden || store.shared[state.dayKey]) return;
+    if (store.age === 'minor') return;   // menors de 14 (ho han dit): el botó del resultat i prou
+    if (store.shareAskedDay === state.dayKey) return;
+    store.shareAskedDay = state.dayKey; save();
+    const m = momentOf(day());
+    track('finestra_compartir_vista', 'Finestra de compartir vista');
+    openModal(`<div class="share-moment">
+      <p class="kicker">Repte nº ${state.puzzle.number}</p>
+      <h2 class="moment-title">${esc(m.lead)}</h2>
+      <div class="share-bubble" aria-label="Missatge que s'enviarà">${esc(shareMessage())}</div>
+      <p class="small muted share-why">combina ≈ és un projecte sense patrocini. Si ho comparteixes, ens ajudes a créixer. 💛</p>
+      <button type="button" class="btn btn-primary" data-action="share">${ICON.share}Comparteix-ho</button>
+      <button type="button" class="btn-text" data-action="share-no">Ara no</button>
+    </div>`);
   }
 
   // La imatge, a part i només per a qui la vol (històries d'Instagram)
@@ -3372,7 +3411,7 @@
       case 'replay': render(); break;
       case 'pause': state.flash++; go('avui'); break;
       case 'contact-send': sendContact(); break;
-      case 'share': shareResult(); break;
+      case 'share': shareResult(t); break;
       case 'share-image': shareImage(); break;
       case 'card-download': cardDownload(); break;
       case 'profile': profileModal(); break;
@@ -3381,6 +3420,8 @@
         if (window.Sound) { Sound.on = store.sound; if (Sound.on) Sound.settle(); }
         render(); break;
       case 'close-modal': dismiss(); closeModal(); break;
+      case 'share-no': track('compartir_ara_no', 'Compartir: ara no'); closeModal(); break;
+      case 'alias-no': track('alies_ara_no', 'Àlies: ara no'); dismiss(); closeModal(); break;
       case 'tut-exit': store.seenHelp = true; save(); go('avui'); break;
       case 'tut-again': openTutorial(); break;
       case 'tut-finish': play(); break;

@@ -1138,3 +1138,24 @@ html, body, button, a, .tile, .key { touch-action: manipulation; }
 .grp-big { display: flex; justify-content: center; gap: 6px; margin: 8px 0; user-select: all; }
 .grp-big span { flex: 0 1 40px; height: 48px; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(var(--gold-rgb), .45); border-radius: 10px; background: rgba(var(--gold-rgb), .1); color: var(--gold-t); font: 600 22px var(--sans); }
 .grp-big span:nth-child(4) { margin-left: 10px; }
+
+/* v32 · En acabar la partida: el missatge tal com arribarà al grup */
+.share-moment { display: flex; flex-direction: column; gap: 10px; }
+.share-moment .title { margin: 0; }
+.share-moment .btn { width: 100%; }
+.share-bubble {
+  position: relative; align-self: flex-end; max-width: 92%;
+  margin: 6px 4px 8px 0; padding: 10px 14px 12px;
+  background: #1F3A2E; color: var(--chalk, #ECE8DF);
+  border-radius: 14px 14px 4px 14px;
+  white-space: pre-wrap; word-break: break-word; text-align: left;
+  font: 500 15px/1.45 'IBM Plex Sans', system-ui, sans-serif;
+  box-shadow: 0 6px 18px rgba(0,0,0,.35);
+}
+.share-bubble::after {
+  content: ''; position: absolute; right: -6px; bottom: 0;
+  border-left: 8px solid #1F3A2E; border-top: 8px solid transparent;
+}
+.share-why { margin: -2px 0 2px; text-align: center; line-height: 1.4; }
+.moment-title { margin: 0; font-family: var(--serif, "STIX Two Text", serif); font-weight: 600; font-size: 34px; line-height: 1.1; color: var(--gold-t, #E6B85C); }
+.share-moment .kicker { margin: 0; }
