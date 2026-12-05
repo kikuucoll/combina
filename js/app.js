@@ -535,6 +535,14 @@
       state.newSeals = ACH.filter(a => store.ach[a.id] && !store.seenAch[a.id]).map(a => a.id);
       if (state.newSeals.length) { state.newSeals.forEach(id => { store.seenAch[id] = 1; }); save(); }
     }
+    // Primera visita al rànquing després d'acabar el repte d'avui: s'apaga el punt i, si encara no té
+    // àlies ni compte, se li demana (una vegada al dia), encara que hagi acabat en una altra visita
+    const td = store.days[state.dayKey];
+    if (screen === 'ranquing' && td && td.finished && store.rankSeenDay !== state.dayKey) {
+      store.rankSeenDay = state.dayKey; save();
+      if (!state.askLater && online() && !B.user && !state.anon && store.askedDay !== state.dayKey && !(C.groups && store.invite))
+        state.askLater = { kicker: 'Repte nº ' + state.puzzle.number + ' completat', total: totalOf(td) };
+    }
     state.screen = screen;
     render();
     window.scrollTo(0, 0);
@@ -550,8 +558,11 @@
     const cur = inGroups() && state.screen === 'ranquing' ? 'grups' : state.screen;
     // Punt de novetat a Grups: per a qui ja ha acabat algun repte, fins que obre la pestanya
     const newGroups = C.groups && !store.seenGroups && !groupCodes().length && Object.keys(store.days).some(k => store.days[k].finished);
+    // Punt a Rànquing (v34): en acabar el repte del dia, fins que s'obre la pestanya (hi és l'àlies)
+    const today = store.days[state.dayKey];
+    const newRank = !!(today && today.finished) && store.rankSeenDay !== state.dayKey;
     const item = (id, label, icon) =>
-      `<button type="button" class="nav-item${cur === id ? ' on' : ''}" data-go="${id}"${cur === id ? ' aria-current="page"' : ''}>${icon}<span>${label}</span>${id === 'vitrina' && fresh ? `<i class="nav-dot" aria-label="${fresh} ${fresh === 1 ? 'segell nou' : 'segells nous'}"></i>` : ''}${id === 'grups' && newGroups ? '<i class="nav-dot" aria-label="novetat"></i>' : ''}</button>`;
+      `<button type="button" class="nav-item${cur === id ? ' on' : ''}" data-go="${id}"${cur === id ? ' aria-current="page"' : ''}>${icon}<span>${label}</span>${id === 'ranquing' && newRank ? '<i class="nav-dot" aria-label="el teu resultat ja és al rànquing"></i>' : ''}${id === 'vitrina' && fresh ? `<i class="nav-dot" aria-label="${fresh} ${fresh === 1 ? 'segell nou' : 'segells nous'}"></i>` : ''}${id === 'grups' && newGroups ? '<i class="nav-dot" aria-label="novetat"></i>' : ''}</button>`;
     navEl.innerHTML = `<div class="nav-brand">${homeMark}</div>` +
       item('avui', 'Avui', ICON.today) + item('ranquing', 'Rànquing', ICON.rank) + (C.groups ? item('grups', 'Grups', ICON.groups) : '') +
       item('vitrina', 'Vitrina', ICON.trophy) + item('savis', 'Savis', ICON.sages) +
@@ -1880,8 +1891,8 @@
             <div><p class="kicker" style="color:${r.color}">Rang ${r.n} · ${r.colorName}</p><h1 class="res-name">${r.name}</h1></div>
           </div>
           <div class="res-actions">
-            ${bragCard(total) || lowCard()}
             ${nameCard(total)}
+            ${bragCard(total) || lowCard()}
             <button type="button" class="btn-text" data-go="desglos">Com ho has resolt? <span aria-hidden="true">→</span></button>
           </div>
           ${dayNoteHTML(d)}
