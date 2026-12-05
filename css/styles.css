@@ -1143,7 +1143,10 @@ html, body, button, a, .tile, .key { touch-action: manipulation; }
 /* v32 · En acabar la partida: el missatge tal com arribarà al grup */
 .share-moment { display: flex; flex-direction: column; gap: 10px; }
 .share-moment .title { margin: 0; }
-.share-moment .btn { width: 100%; }
+.share-moment > .btn { width: 100%; }
+.alias-step .lead { margin: 0 0 4px; }
+.alias-step .name-row { margin: 0; }
+.alias-step .btn-text.small { font-size: 13px; }
 .share-bubble {
   position: relative; align-self: flex-end; max-width: 92%;
   margin: 6px 4px 8px 0; padding: 10px 14px 12px;

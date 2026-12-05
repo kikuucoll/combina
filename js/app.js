@@ -1035,8 +1035,32 @@
     if (state.anon) return;              // ja surt al rànquing amb el seu nom: no l'atabalem cada dia
     const kicker = r.record ? 'Rècord personal' : r.first ? 'Primer repte completat'
       : state.celebrations.length ? state.celebrations[0].title : 'Repte nº ' + state.puzzle.number + ' completat';
-    // Primer, el moment de compartir, sense res a sobre. L'àlies es demana en obrir el rànquing (v32)
+    // v35: l'àlies, dins la finestra única d'en acabar (endMoment); si no, en obrir el rànquing
     state.askLater = { kicker, total: r.total };
+  }
+  /* En acabar (v35): UNA sola finestra per persona i dia.
+   * Qui no té àlies: només la de l'àlies. Qui en té (o té compte): només la de compartir. */
+  function endMoment() {
+    if (state.practice || state.screen !== 'resultat' || !modalEl.hidden) return;
+    const a = state.askLater;
+    if (a && online() && !B.user && !state.anon) return aliasStep(a);
+    shareMoment();
+  }
+  function aliasStep(a) {
+    state.askLater = null;
+    store.askedDay = state.dayKey; save();
+    track('alies_finestra_vista', 'Finestra de l’àlies vista');
+    openModal(`<div class="share-moment alias-step">
+      <p class="kicker">Repte nº ${state.puzzle.number}</p>
+      <h2 class="title sm"><em class="muted-em">Surt al rànquing d’avui</em></h2>
+      <p class="lead">Posa un nom i hi sortiràs amb els teus ${a.total} punts. Sense registre ni correu.</p>
+      <form class="name-row" onsubmit="this.querySelector('button').click();return false">
+        <input class="guest-name" type="text" maxlength="20" autocomplete="nickname" spellcheck="false" placeholder="El teu àlies" aria-label="El teu àlies (no el teu nom complet)">
+        <button type="button" class="btn btn-primary btn-sm" data-action="guest-join">Desa</button>
+      </form>
+      <button type="button" class="btn-text" data-action="alias-no">Ara no</button>
+      <button type="button" class="btn-text small muted" data-action="signin">o entra amb Google i desa la teva ratxa</button>
+    </div>`);
   }
   function askNameNow() {
     const a = state.askLater;
@@ -1843,7 +1867,7 @@
       if (rr) rr.classList.add('show');
       const fresh = !!state.reward;
       maybeAskSignin();
-      if (fresh) setTimeout(shareMoment, reduceMotion ? 300 : 1000);
+      if (fresh) setTimeout(endMoment, reduceMotion ? 300 : 1000);
     };
     // Un sol recorregut continu, a velocitat constant, de 0 al total
     const dur = Math.min(4200, 1600 + total * 2.6);
