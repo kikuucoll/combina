@@ -328,6 +328,28 @@
       });
     },
 
+    /* Lloc d'un jugador que queda fora dels 100 de la llista, amb el de davant i el de darrere.
+     * 1 lectura (el seu document) + 1 recompte + 2 consultes petites (1 i ≤3 documents) ≈ 6 lectures.
+     * place = 1 + quants han fet més punts (els empatats comparteixen lloc, com a la campana).
+     * Torna { me, place, above, below } o null si avui no hi és. */
+    myPlace: function (dayKey, uid) {
+      if (!enabled || !cfg.firebase || !uid) return Promise.resolve(null);
+      return Backend.scoreOf(dayKey, uid).then(function (me) {
+        if (!me) return null;
+        var col = scoresOf(dayKey);
+        var higher = liteDb().then(function (L) {
+          var F = L.F;
+          return F.getCount(F.query(F.collection(L.db, 'days', dayKey, 'scores'), F.where('total', '>', me.total))).then(function (s) { return s.data().count; });
+        });
+        var up = col.where('total', '>', me.total).orderBy('total', 'asc').limit(1).get();
+        var down = col.where('total', '<=', me.total).orderBy('total', 'desc').limit(3).get();
+        return Promise.all([higher, up, down]).then(function (r) {
+          var a = r[1].docs[0], b = r[2].docs.filter(function (d) { return d.id !== uid; })[0];
+          return { me: me, place: 1 + r[0], above: a ? withUid(a) : null, below: b ? withUid(b) : null };
+        });
+      });
+    },
+
     /* Rànquing d'un dia (tothom, o només una llista de jugadors) */
     day: function (dayKey, uids) {
       if (!enabled) return Promise.resolve([]);

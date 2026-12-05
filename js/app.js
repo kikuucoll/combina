@@ -1977,6 +1977,8 @@
   // Per sobre de la mitjana: s'omple l'àrea i es diu quin percentatge supera.
   // Per sota: cap percentatge; només la distància a la mitjana com a repte assolible,
   // i si queda molt lluny, ni marcador: un missatge sobre la seva pròpia progressió.
+  // Ordinal en català (masculí): 1r, 2n, 3r, 4t, 5è…
+  function ordinal(n) { return n + (n === 1 || n === 3 ? 'r' : n === 2 ? 'n' : n === 4 ? 't' : 'è'); }
   function distKey() { return state.dayKey + '|' + totalOf(day()); }
   function distInfo() {
     const D = state.dist;
@@ -1999,6 +2001,12 @@
         const best = Math.max.apply(null, Object.keys(store.days).filter(k => store.days[k].finished).map(k => store.days[k].total));
         msg = best > total ? `Cada repte entrena el càlcul: la teva millor marca és <b class="chalk">${best}</b>. Demà, cinc nivells nous!` : 'Cada repte entrena el càlcul. Demà, cinc nivells nous!';
       }
+    }
+    // Lloc al rànquing (1 + quants han fet més punts): només si hi surt i queda per sobre de la mitjana,
+    // com el percentatge (per sota no es donen xifres que desanimin)
+    if (B.user && (mode === 'up' || mode === 'top') && total < MAX) {
+      const place = x.n - x.below - x.ties + 1;
+      if (place >= 1) msg += ` Ets el <b>${ordinal(place)}</b> de ${String(x.n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}.`;
     }
     return { x, total, MAX, mu, sd, pct, mode, msg };
   }
@@ -2622,6 +2630,7 @@
         ? `<p class="muted center pad">${tab === 'week' ? 'Setmana nova' : 'Mes nou'}: tothom torna a començar de zero. Sigues el primer!</p>`
         : members && !rows.length ? '<p class="muted center pad">Encara no hi ha cap puntuació. Sigues el primer!</p>' : rankHTML(rows, tab))
         + (members ? '<button type="button" class="btn-text grp-out" data-action="group-out">Surt del grup</button>' : oldList() && inGroups() ? '<button type="button" class="btn-text grp-out" data-action="old-out">Treu aquesta llista</button>' : '');
+      if (!members && tab === 'day' && scope === 'all') loadMyPlace(rows);
       const gp = members && document.getElementById('grp-played');
       if (gp) gp.textContent = members.length < 2 ? ' · només hi ets tu' : tab === 'day' ? ` · ${rows.length} de ${members.length} han jugat` : ` · ${members.length} jugadors`;
       const dist = document.getElementById('rank-dist');
@@ -2714,8 +2723,12 @@
     if (!rows.length) return state.rankScope === 'friends'
       ? '<p class="muted center pad">Els teus amics encara no hi tenen cap puntuació.</p>'
       : '<p class="muted center pad">Encara no hi ha cap puntuació. Sigues el primer!</p>';
-    const me = B.user && B.user.uid;
-    const items = rows.slice(0, 100).map((r, i) => {
+    const items = rows.slice(0, 100).map((r, i) => rankRowHTML(r, i + 1, tab));
+    return `<ol class="rank-list">${items.join('')}</ol><div id="my-place"></div>`;
+  }
+  // Una fila del rànquing (també les de sota la llista, quan el jugador queda fora dels 100)
+  function rankRowHTML(r, pos, tab) {
+      const me = B.user && B.user.uid;
       const s = tab === 'day' ? SV.rankFor(r.total) : null;
       const ring = s ? `border-color:${s.color};box-shadow:0 0 10px rgba(${s.rgb},.35)` : '';
       const sub = tab === 'day' ? `${s.name} · ${r.exact || 0} ${r.exact === 1 ? 'exacte' : 'exactes'}` : `${r.days || 0} ${r.days === 1 ? 'dia' : 'dies'}`;
@@ -2724,13 +2737,32 @@
       const sl = Array.isArray(r.stars) ? r.stars : [];
       const stars = tab === 'day' ? ` <span class="rk-stars" aria-label="${sl.filter(Boolean).length} de 5 estrelles">${[0, 1, 2, 3, 4].map(i => `<i class="${sl[i] ? 'on' : ''}">★</i>`).join('')}</span>` : '';
       return `<li class="rank-row${r.uid === me ? ' me' : ''}">
-        <span class="pos">${i + 1}</span>
+        <span class="pos">${pos}</span>
         ${ringHTML(r.name, r.avatar, '', ring)}
         <span class="who"><b>${r.uid === me ? 'Tu' : esc(r.name)}</b><small>${esc(sub)}${stars}</small></span>
         <span class="pts">${String(r.total).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}</span>
       </li>`;
-    });
-    return `<ol class="rank-list">${items.join('')}</ol>`;
+  }
+  /* Qui queda fora dels 100: «…» i tres files (el de davant, Tu, el de darrere) sota la llista.
+   * Només a Avui · Tothom. Es recorda 3 minuts, com la llista (≈ 6 lectures cada vegada). */
+  function loadMyPlace(rows) {
+    const box = document.getElementById('my-place'), me = B.user && B.user.uid;
+    if (!box || !me || state.rankTab !== 'day' || state.rankScope !== 'all' || rows.length < 100) return;
+    if (rows.some(r => r.uid === me)) return;
+    const k = state.dayKey + '|' + me, M = state.myPlace;
+    const p = M && M.key === k && Date.now() - M.at < RANK_TTL.day ? Promise.resolve(M.data)
+      : B.myPlace(state.dayKey, me).then(data => { state.myPlace = { key: k, at: Date.now(), data }; return data; });
+    p.then(x => {
+      const el = document.getElementById('my-place');
+      if (!x || !el || state.screen !== 'ranquing' || state.rankTab !== 'day' || state.rankScope !== 'all') return;
+      // Si per empats hauria de ser dins dels 100 però no hi cap, va just a sota
+      const place = Math.max(x.place, rows.length + 1);
+      const list = [];
+      if (x.above && place - 1 > rows.length) list.push(rankRowHTML(x.above, place - 1, 'day'));
+      list.push(rankRowHTML(x.me, place, 'day'));
+      if (x.below) list.push(rankRowHTML(x.below, place + 1, 'day'));
+      el.innerHTML = `<p class="rank-gap" aria-hidden="true">···</p><ol class="rank-list" start="${place}">${list.join('')}</ol>`;
+    }).catch(e => console.warn('Posició no disponible', e));
   }
 
   /* Podi de la setmana i del mes: tres prismes amb la medalla del seu símbol.
