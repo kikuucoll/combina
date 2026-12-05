@@ -508,7 +508,7 @@
 
   const wordmark = '<span class="wordmark"><em>combina</em><b>≈</b></span>';
   // Logotip clicable (capçalera i menú lateral): torna sempre a la pàgina d'Avui
-  const homeMark = '<button type="button" class="wordmark wordmark-link" data-go="avui" aria-label="combina ≈ · torna a Avui" title="Torna a Avui"><em>combina</em><b>≈</b></button>';
+  const homeMark = '<button type="button" class="wordmark wordmark-link" data-go="avui" aria-label="combina ≈ · torna a Avui" title="Torna a Avui"><em>combina</em><b>≈</b></button>';
 
   /* ================= Fons: operacions que cauen ================= */
   (function rain() {
@@ -1991,7 +1991,8 @@
     const d = day(), marks = marksOf(d), s = streak(), m = momentOf(d);
     let line = m.line;
     if (s >= 2 && m.kind !== 'streak') line = line ? `${line} · 🔥${s}` : `🔥 ${s} dies seguits`;
-    return `combina ≈ nº ${state.puzzle.number}\nEl repte diari de càlcul mental\n\n${marks}${line ? '\n' + line : ''}`;
+    // En primera persona: qui ho rep llegeix un missatge d'algú, no un anunci
+    return `He completat el repte nº ${state.puzzle.number} de combina ≈.\n\n${marks}${line ? '\n' + line : ''}`;
   }
 
 
@@ -2254,7 +2255,7 @@
     if (state.card && state.card.key === key) return state.card.ready;
     // L'iPhone mostra els fitxers compartits des d'una web amb una icona de document (decisió de WebKit):
     // almenys el nom que surt al costat ha de dir alguna cosa
-    const c = { key, file: null, url: null, name: 'combina ≈ nº ' + state.puzzle.number + ' · ' + totalOf(day()) + ' punts.png' };
+    const c = { key, file: null, url: null, name: 'combina ≈ nº ' + state.puzzle.number + ' · ' + totalOf(day()) + ' punts.png' };
     c.ready = buildCard().then(blob => {
       if (!blob) return null;
       c.file = new File([blob], c.name, { type: 'image/png' });
@@ -2265,11 +2266,10 @@
     state.card = c;
     return c.ready;
   }
-  // Tres línies i l'adreça neta, sense cap frase: qui l'envia ja hi posarà les seves paraules.
-  // Què és el joc ho explica la previsualització de l'enllaç (etiquetes og: d'index.html).
+  // Resultat: frase en primera persona, graella, millor moment, «Juga-hi! 👉» amb l'adreça neta i, a sota, què és (v33)
   function shareMessage() {
-    return (day().finished ? shareText()
-      : `combina ≈ nº ${state.puzzle.number}\nCinc nivells de càlcul, un repte cada dia.`) + '\n\nJuga-hi! 👉 ' + SITE;
+    return day().finished ? `${shareText()}\n\nJuga-hi! 👉 ${SITE}\nEl repte diari de càlcul mental`
+      : `combina ≈ nº ${state.puzzle.number}\nCinc nivells de càlcul, un repte cada dia.\n\nJuga-hi! 👉 ${SITE}`;
   }
   function sendMessage(after) {
     const fin = day().finished;
@@ -2294,9 +2294,9 @@
     track('finestra_compartir_vista', 'Finestra de compartir vista');
     openModal(`<div class="share-moment">
       <p class="kicker">Repte nº ${state.puzzle.number}</p>
-      <h2 class="moment-title">${esc(m.lead)}</h2>
+      <h2 class="title sm"><em class="muted-em">${esc(m.lead)}</em></h2>
       <div class="share-bubble" aria-label="Missatge que s'enviarà">${esc(shareMessage())}</div>
-      <p class="small muted share-why">combina ≈ és un projecte sense patrocini. Si ho comparteixes, ens ajudes a créixer. 💛</p>
+      <p class="small muted share-why">combina ≈ és un projecte sense patrocini. Si ho comparteixes, ens ajudes a créixer. 💛</p>
       <button type="button" class="btn btn-primary" data-action="share">${ICON.share}Comparteix-ho</button>
       <button type="button" class="btn-text" data-action="share-no">Ara no</button>
     </div>`);
@@ -2422,7 +2422,7 @@
     const v = n => (f.elements[n] ? f.elements[n].value : '').trim();
     if (v('_honey')) return;
     if (v('missatge').length < 3) { out.textContent = 'Escriu el missatge abans d’enviar-lo.'; return; }
-    const subject = 'combina ≈ · ' + v('tipus');
+    const subject = 'combina ≈ · ' + v('tipus');
     const body = v('missatge') + '\n\n— Repte nº ' + state.puzzle.number;
     track('contacte_obert', 'Missatge de contacte');
     location.href = 'mailto:' + C.contactEmail + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
@@ -3162,7 +3162,7 @@
       installEvt.prompt();
       installEvt.userChoice.then(c => { if (c && c.outcome === 'accepted') track('pwa_installada', 'App instal·lada'); installEvt = null; render(); });
     } else {
-      openModal(`<h2 class="title sm">Afegeix combina ≈ a l'iPhone</h2>
+      openModal(`<h2 class="title sm">Afegeix combina ≈ a l'iPhone</h2>
         <ol class="ios-steps">
           <li>Toca el botó <b>Comparteix</b> ${ICON.share} de Safari (a baix de tot).</li>
           <li>Tria <b>«Afegeix a la pantalla d'inici»</b>.</li>

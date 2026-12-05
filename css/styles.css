@@ -1157,5 +1157,4 @@ html, body, button, a, .tile, .key { touch-action: manipulation; }
   border-left: 8px solid #1F3A2E; border-top: 8px solid transparent;
 }
 .share-why { margin: -2px 0 2px; text-align: center; line-height: 1.4; }
-.moment-title { margin: 0; font-family: var(--serif, "STIX Two Text", serif); font-weight: 600; font-size: 34px; line-height: 1.1; color: var(--gold-t, #E6B85C); }
 .share-moment .kicker { margin: 0; }
