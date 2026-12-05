@@ -486,6 +486,7 @@
   }
 
   const ICON = {
+    board: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M7 20l2-4M17 20l-2-4M7 9h4M7 12h7"/></svg>',
     groups: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><path d="M3 19.5c.8-3.3 3-5 6-5s5.2 1.7 6 5"/><path d="M15.5 6a3.2 3.2 0 0 1 0 6M17.5 14.9c1.800.7 3 2.200 3.500 4.600"/></svg>',
     instagram: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>',
     x: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg>',
@@ -1214,8 +1215,8 @@
           <ol class="card lvl-list" aria-label="Nivells d'avui">${rows}</ol>
           <p class="countdown-line">Nou repte en <span class="countdown gold" data-countdown></span></p>
           ${arxiuButton('Juga reptes de dies anteriors')}
+          <button type="button" class="btn btn-aula btn-split" data-go="aula"><span class="aula-lbl">${ICON.board}Mode aula</span><span class="btn-meta">→</span></button>
           ${rulesHTML()}
-          <button type="button" class="btn-text aula-link" data-go="aula">Mode aula · practica sense temps</button>
           ${aboutLink()}
         </div>
         <div class="side-col">

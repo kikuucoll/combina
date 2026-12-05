@@ -1159,3 +1159,11 @@ html, body, button, a, .tile, .key { touch-action: manipulation; }
 }
 .share-why { margin: -2px 0 2px; text-align: center; line-height: 1.4; }
 .share-moment .kicker { margin: 0; }
+
+/* v34 · Mode aula a la portada: requadre blanc (guix), el mateix format que «Reptes anteriors» */
+.btn-aula { width: 100%; margin-top: 14px; background: rgba(236, 232, 223, .06); border-color: rgba(236, 232, 223, .55); color: var(--chalk); font-size: 15px; }
+.btn-aula.btn-split { padding: 0 18px; gap: 8px; }
+.btn-aula:hover { background: rgba(236, 232, 223, .12); border-color: var(--chalk); }
+.btn-aula .btn-meta { color: rgba(236, 232, 223, .7); }
+.aula-lbl { display: inline-flex; align-items: center; gap: 10px; }
+.btn-arxiu + .btn-aula { margin-top: 10px; }
