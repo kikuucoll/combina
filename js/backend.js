@@ -278,6 +278,16 @@
       var inc = global.firebase.firestore.FieldValue.increment;
       return db.collection('stats').doc(dayKey).set({ n: inc(1), sum: inc(total) }, { merge: true });
     },
+    /* Avisos de les 9:00: push/{id} = { endpoint, p256dh, auth, at }. L'id és aleatori i només el sap
+     * aquest dispositiu: no va lligat a cap compte ni àlies, no es pot llistar i qui el sap el pot esborrar. */
+    avisOn: function (id, sub) {
+      if (!enabled) return Promise.reject(new Error('sense Firebase'));
+      return db.collection('push').doc(id).set({ endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth, at: ts() });
+    },
+    avisOff: function (id) {
+      if (!enabled || !id) return Promise.resolve();
+      return db.collection('push').doc(id).delete();
+    },
     dayStats: function (dayKey) {
       if (!enabled) return Promise.resolve(null);
       return db.collection('stats').doc(dayKey).get().then(function (d) { return d.exists ? d.data() : null; });

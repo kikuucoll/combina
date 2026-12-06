@@ -183,6 +183,23 @@ service cloud.firestore {
       }
     }
 
+    // Avís de les 9:00 (Web Push): subscripcions sense cap compte ni àlies. L'id és aleatori (32 caràcters
+    // hexadecimals) i només el sap el dispositiu: no es poden llegir ni llistar des del web (les llegeix
+    // la funció del servidor), no es poden modificar i qui en sap l'id la pot esborrar (desactivar l'avís).
+    // Només s'accepten adreces dels serveis d'avisos dels navegadors.
+    match /push/{id} {
+      allow read, update: if false;
+      allow create: if id.matches('^[0-9a-f]{32}$')
+        && request.resource.data.keys().hasOnly(['endpoint', 'p256dh', 'auth', 'at'])
+        && request.resource.data.keys().hasAll(['endpoint', 'p256dh', 'auth', 'at'])
+        && request.resource.data.endpoint is string && request.resource.data.endpoint.size() <= 1000
+        && request.resource.data.endpoint.matches('^https://(fcm[.]googleapis[.]com|updates[.]push[.]services[.]mozilla[.]com|web[.]push[.]apple[.]com|[a-z0-9-]+[.]notify[.]windows[.]com)/.*')
+        && request.resource.data.p256dh is string && request.resource.data.p256dh.size() <= 200
+        && request.resource.data.auth is string && request.resource.data.auth.size() <= 100
+        && request.resource.data.at == request.time;
+      allow delete: if id.matches('^[0-9a-f]{32}$');
+    }
+
     // Progrés privat (ratxa, segells, dies jugats): només el propi jugador
     match /saves/{uid} {
       allow read: if signedAs(uid);

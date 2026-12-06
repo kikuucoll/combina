@@ -53,6 +53,11 @@ window.COMBINA_CONFIG = {
   // Grups (família, amics): codi de 6 lletres o enllaç ?grup=CODI. Amb false desapareixen del joc sense tocar res més.
   // Cal que les regles de firestore.rules (match /groups) estiguin publicades abans de posar-hi true.
   groups: true,
+  // Avís de les 9:00 (Web Push). Només dins l'app instal·lada, el primer dia que s'obre, i mai als menors de 14.
+  // Cal que les regles (match /push) i la funció «avisDiari» estiguin publicades. Amb false desapareix del joc.
+  // La clau és la pública (VAPID); la privada és només al servidor (avisos_en_proves/functions/.env).
+  avisos: true,
+  vapidKey: 'BCuFuswAJFq79LOR3htzEq38weWs0TYa8DPuQ-SCYdKD8WKawiN8eBtMoMeZJ9geLHOdb4Exoyr6v-LzIvO9tNA',
   // Protecció de dades: edat mínima per crear compte o sortir al rànquing (LOPDGDD art. 7: 14 anys;
   // si la llei la puja a 16, canvia-ho aquí) i versió de la política (si canvia, es torna a demanar).
   minAge: 14,

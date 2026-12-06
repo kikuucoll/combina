@@ -81,6 +81,7 @@
     closeModal();
     track(age === 'adult' ? 'edat_14_o_mes' : 'edat_menys_14', 'Porta d’edat');
     if (age === 'minor') {
+      if (store.avis) avisOff(true);   // els avisos no són per a menors de 14
       // Si ja tenia compte, no podem guardar les seves dades: s'esborren (el progrés local es manté)
       if (B.user) return eraseAccount(false).then(() => minorModal(true), () => minorModal());
       render();
@@ -179,7 +180,7 @@
 
   function eraseAccount(local) {
     clearTimeout(cloud.timer); cloud.ready = false;
-    return B.deleteAccount(allDayKeys(), groupCodes()).then(() => {
+    return B.deleteAccount(allDayKeys(), groupCodes()).then(() => avisOff(true)).then(() => {
       store.groups = {};
       track('compte_esborrat', 'Compte esborrat');
       store.hadGoogle = false;
@@ -203,6 +204,7 @@
     // Dels dies passats no cal guardar les expressions, només els punts
     Object.keys(o.days).forEach(k => { if (k !== P.dayKey()) (o.days[k].levels || []).forEach(l => { if (l) delete l.tokens; }); });
     delete o.sound; delete o.challenge; delete o.invite;
+    delete o.avis; delete o.appDay;   // l'avís és d'aquest dispositiu: mai no va lligat al compte
     B.pushSave(o).catch(e => console.warn('No s’ha pogut desar el progrés al núvol', e));
   }
   // Combina el progrés del núvol amb el d'aquest navegador (sense perdre res de cap dels dos)
@@ -501,6 +503,7 @@
     rank: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 20V12M12 20V5M19 20v-5"/></svg>',
     trophy: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg>',
     sages: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 6l5.2 9H6.8z"/></svg>',
+    bell: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
     phone: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 8v6M9 11l3 3 3-3"/></svg>',
     about: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.6 3.8-5.5 7-5.5s5.8 1.9 7 5.5"/></svg>',
     help: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg>',
@@ -1238,6 +1241,7 @@
           ${cta}
           <ol class="card lvl-list" aria-label="Nivells d'avui">${rows}</ol>
           <p class="countdown-line">Nou repte en <span class="countdown gold" data-countdown></span></p>
+          ${avuiNotif()}
           ${arxiuButton('Juga reptes de dies anteriors')}
           <button type="button" class="btn btn-aula btn-split" data-go="aula"><span class="aula-lbl">${ICON.board}Mode aula</span><span class="btn-meta">→</span></button>
           ${rulesHTML()}
@@ -1941,6 +1945,7 @@
           <div class="next-card">
             <div class="countdown-row"><span class="kicker">Nou repte en</span><span class="countdown big" data-countdown></span></div>
             <p class="muted small center">Cada dia a les 9:00 h, cinc nivells nous. No perdis la ratxa!</p>
+            ${notifBtn()}
             ${installBtn()}
           </div>
           ${aboutLink()}
@@ -3191,7 +3196,66 @@
 
   function installBtn() {
     if (isStandalone() || (!installEvt && !isIOS)) return '';
-    return `<button type="button" class="btn btn-ghost btn-install" data-action="install">${ICON.phone}Afegeix a la pantalla d’inici</button>`;
+    const mobil = isIOS || /Android/i.test(navigator.userAgent);
+    return `<button type="button" class="btn btn-ghost btn-install" data-action="install">${ICON.phone}${mobil ? 'Afegeix al mòbil' : 'Afegeix a la pantalla d’inici'}</button>`;
+  }
+
+  /* ================= Avís de les 9:00 (Web Push) =================
+   * Sense l'app: només «Afegeix al mòbil» (a l'iPhone els avisos només funcionen amb l'app instal·lada).
+   * Dins l'app, el primer dia que s'obre: «Avisa'm a les 9:00» a l'Avui, sota «Nou repte en». Després ja no surt.
+   * Mai una finestra; el permís el demana el navegador quan es toca el botó. Mai als menors de 14.
+   * Activat: una línia al resultat per treure'l. La subscripció és d'aquest dispositiu (no va al núvol). */
+  const avisOk = () => !!(C.avisos && C.vapidKey && B.enabled && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
+  function avuiNotif() {
+    if (!avisOk() || !isStandalone() || store.age === 'minor' || store.avis || Notification.permission === 'denied') return '';
+    if (!store.appDay) { store.appDay = state.dayKey; save(); }
+    if (store.appDay !== state.dayKey) return '';
+    trackOnce('avis_oferta_vista', 'Botó d’avisos vist');
+    return `<button type="button" class="btn btn-ghost btn-install" data-action="avis-on">${ICON.bell}Avisa'm a les 9:00</button>
+          <p class="muted small center notif-legal">Un sol avís al dia. Per a 14 anys o més · ${privacyLink('Privadesa')}</p>`;
+  }
+  function notifBtn() {
+    if (!store.avis) return '';
+    return `<p class="muted small center notif-on">${ICON.bell} Avís activat: cada dia a les 9:00 · <button type="button" class="btn-text inline" data-action="avis-off">Treu-lo</button></p>`;
+  }
+  function vapidBytes(b64) {
+    const s = atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(s, c => c.charCodeAt(0));
+  }
+  function avisOn(btn) {
+    if (btn) btn.disabled = true;
+    // La petició de permís surt directament del toc (l'iPhone no l'accepta d'una altra manera)
+    Promise.resolve(Notification.requestPermission()).then(p => {
+      if (p !== 'granted') throw { permis: p };
+      return navigator.serviceWorker.ready;
+    }).then(reg => reg.pushManager.getSubscription()
+      .then(s => s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidBytes(C.vapidKey) })))
+    .then(sub => {
+      const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+      return B.avisOn(id, sub.toJSON()).then(() => { store.avis = { id, at: state.dayKey }; save(); });
+    }).then(() => {
+      track('avis_activat_' + envTag(), 'Avís activat');
+      render(); toast('Fet! T’avisarem cada dia a les 9:00.');
+    }).catch(e => {
+      if (e && e.permis) { track(e.permis === 'denied' ? 'avis_denegat' : 'avis_ignorat', 'Permís d’avisos no donat'); render(); return; }
+      if (btn) btn.disabled = false;
+      toast('No s’ha pogut activar l’avís. Torna-ho a provar més tard.');
+    });
+  }
+  function avisOff(quiet) {
+    const a = store.avis;
+    delete store.avis; save();
+    const fets = [a ? B.avisOff(a.id).catch(() => {}) : null];
+    if ('serviceWorker' in navigator) fets.push(navigator.serviceWorker.getRegistration()
+      .then(r => r && r.pushManager && r.pushManager.getSubscription()).then(s => s && s.unsubscribe()).catch(() => {}));
+    return Promise.all(fets).then(() => {
+      if (quiet) return;
+      track('avis_tret', 'Avís tret'); render(); toast('Fet. Ja no rebràs l’avís.');
+    });
+  }
+  // Si s'ha tret el permís des del navegador o el mòbil, l'avís ja no arribarà: se n'esborra la subscripció
+  function avisCheck() {
+    if (store.avis && 'Notification' in window && Notification.permission !== 'granted') avisOff(true);
   }
   function install() {
     if (installEvt) {
@@ -3420,6 +3484,8 @@
       case 'arxiu-play': playArchive(t.dataset.day); break;
       case 'calc': store.calc = t.dataset.calc === '1'; save(); track(store.calc ? 'aula_amb_calculadora' : 'aula_sense_calculadora', 'Calculadora aula'); render(); break;
       case 'install': install(); break;
+      case 'avis-on': avisOn(t); break;
+      case 'avis-off': avisOff(false); break;
       case 'challenge': challenge(); break;
       case 'invite': invite(); break;
       case 'group-new': groupModal(); break;
@@ -3556,6 +3622,7 @@
   applyFreezes();
   readGroup();
   readRef();
+  avisCheck();
   readChallenge();
   loadChallenger();
 
