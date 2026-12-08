@@ -270,7 +270,7 @@
   /* Quantes combinacions de xifres (subconjunts) arriben exactes a l'objectiu amb + − × ÷ xʸ √.
    * Només valors enters positius ≤ 5000 (els decimals intermedis són rars). Para quan en passa de `stop`. */
   var WAYS_CAP = 5000;
-  function countWays(nums, target, stop) {
+  function countWays(nums, target, stop, list) {
     var n = nums.length, N = 1 << n, reach = new Array(N), seen = new Int32Array(WAYS_CAP + 1);
     var stamp = 0, ways = 0, masks = [], m, i, j, out;
     function bits(x) { var c = 0; while (x) { c += x & 1; x >>= 1; } return c; }
@@ -300,7 +300,7 @@
         if (r > 1 && r * r === out[i]) add(r);
       }
       reach[m] = out;
-      if (seen[target] === stamp && ++ways > stop) return ways;
+      if (seen[target] === stamp) { if (list) list.push(m); if (++ways > stop) return ways; }
     }
     return ways;
   }

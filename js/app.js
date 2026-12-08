@@ -649,16 +649,38 @@
       ${last ? '' : `<button type="button" class="btn btn-ghost aula-nav" data-action="next">Nivell ${i + 2} →</button>`}
     </div>`;
   }
-  function sameTokens(a, b) { return a.length === b.length && a.every((t, k) => t.t === b[k].t && t.v === b[k].v && t.i === b[k].i); }
-  function aulaChecked(st) { return untimed() && st && st.check && sameTokens(st.check.tokens, st.tokens) ? st.check : null; }
+  function aulaChecked(st) { return untimed() && st && st.check && !st.tokens.length ? st.check : null; }
+  // Maneres d'arribar a l'objectiu: combinacions de xifres diferents (com la columna «maneres» de la fitxa)
+  const wayKey = (L, tokens) => Object.keys(E.usedTiles(tokens)).map(k => L.nums[k]).sort((a, b) => a - b).join(',');
+  function aulaWays(L) {
+    if (!L._ways) {
+      const masks = [];
+      try { P.countWays(L.nums, L.target, Infinity, masks); } catch (e) { /* sense recompte */ }
+      L._ways = [...new Set(masks.map(m => L.nums.filter((n, k) => m & (1 << k)).sort((a, b) => a - b).join(',')))];
+    }
+    return L._ways;
+  }
+  function aulaHint(L, st) {
+    const ways = aulaWays(L), n = ways.length, f = (st && st.found || []).length;
+    if (!n) return 'Cada xifra, un sol cop. Valida tantes vegades com vulguis.';
+    if (!f) return `Cada xifra, un sol cop. Hi ha ${n} ${n === 1 ? 'manera' : 'maneres'} d’arribar-hi.`;
+    return f >= n ? `Les has trobat totes: ${f} de ${n}.` : `Maneres trobades: ${f} de ${n}.`;
+  }
   function aulaCheck() {
     const c = ctx(), st = c.st, L = c.L, r = E.value(st.tokens);
     let chk;
     if (r.ok) {
       const used = E.tilesUsed(st.tokens), exact = E.distance(L.target, r.v) === 0;
       chk = { tokens: st.tokens.slice(), value: r.v, points: E.points(L.target, r.v, used, L.count), exact, star: exact && used === L.count };
+      if (exact) {
+        const key = wayKey(L, st.tokens), ways = aulaWays(L);
+        st.found = st.found || [];
+        chk.dup = st.found.includes(key);
+        if (!chk.dup) { st.found.push(key); if (!ways.includes(key)) ways.push(key); }
+      }
     } else chk = { tokens: st.tokens.slice(), value: null, points: 0, err: r.empty ? 'No hi havia cap expressió' : r.err };
     st.check = chk;
+    st.tokens = [];   // la pantalla queda neta per provar una altra combinació
     st.tries = (st.tries || 0) + 1;
     if (st.best == null || chk.points > st.best) st.best = chk.points;
     if (chk.exact) st.exact = true;
@@ -1364,7 +1386,7 @@
         <div class="game-main">
           <div class="target"><p class="kicker">Objectiu</p><p class="target-num">${L.target}</p></div>
           ${b.expr}${b.tiles}
-          <p class="hint">${untimed() ? 'Cada xifra, un sol cop. Valida tantes vegades com vulguis.' : noDist() ? 'Cada xifra, un sol cop. Aquí la calculadora no et diu a quina distància estàs: valida i ho sabràs.' : 'Cada xifra, un sol cop. Exacte = 100 punts · amb totes les xifres, ★ de bonus.'}</p>
+          <p class="hint${untimed() ? ' aula-hint' : ''}">${untimed() ? aulaHint(L, day().levels[state.level]) : noDist() ? 'Cada xifra, un sol cop. Aquí la calculadora no et diu a quina distància estàs: valida i ho sabràs.' : 'Cada xifra, un sol cop. Exacte = 100 punts · amb totes les xifres, ★ de bonus.'}</p>
         </div>
         ${b.keypad}
       </div>
@@ -1421,7 +1443,8 @@
     if (!ex) return;
     // Parèntesis oberts: es mostren en gris on es tancaran (Valida els tanca automàticament)
     const open = E.openCount(st.tokens);
-    ex.innerHTML = (st.tokens.length ? E.toHTML(st.tokens) : '<span class="placeholder">Toca una xifra per començar</span>') + '<span class="caret"></span>' +
+    const prev = aulaChecked(st);
+    ex.innerHTML = (st.tokens.length ? E.toHTML(st.tokens) : prev ? `<span class="prev">${E.toHTML(prev.tokens)}</span>` : '<span class="placeholder">Toca una xifra per començar</span>') + (prev ? '' : '<span class="caret"></span>') +
       (open > 0 ? `<span class="ghost-paren" title="Parèntesis per tancar">${')'.repeat(open)}</span>` : '');
     fitExpr(ex);
     const a = E.allowed(st.tokens), used = E.usedTiles(st.tokens);
@@ -1443,9 +1466,9 @@
       // Mode aula: resultat de la validació, fins que es toca l'expressió
       const d = chk.value == null ? null : E.distance(L.target, chk.value);
       lv.innerHTML = chk.value == null ? '&nbsp;' : '= ' + E.fmt(chk.value);
-      lp.textContent = chk.value == null ? chk.err : d === 0 ? (chk.star ? 'Exacte! 100 punts ★' : 'Exacte! 100 punts · ★ amb totes') : 'a ' + E.fmt(d) + ' · ' + chk.points + ' punts';
+      lp.textContent = chk.value == null ? chk.err : d === 0 ? (chk.dup ? 'Exacte · aquesta ja la tenies' : 'Exacte! Manera nova') : 'a ' + E.fmt(d) + ' · ' + chk.points + ' punts';
       lp.className = 'pill' + (chk.value == null ? ' err' : d === 0 ? ' exact' : '');
-      sb.disabled = false;
+      sb.disabled = true;
       setBar(chk.points, d === 0);
     } else if (noCalc()) {
       // Només es diu si l'expressió és vàlida; el valor és càlcul mental

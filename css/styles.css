@@ -224,6 +224,7 @@ button.chip:hover { border-color: #4A525E; }
 .expr .tk-o { margin: 0 .22em; }
 .expr .tk-hole { color: var(--gold); }
 .placeholder { font-family: var(--sans); font-size: 15px; color: var(--faint); }
+.expr .prev { color: var(--muted); }
 .caret { display: inline-block; width: 2px; height: 28px; background: var(--gold); margin-left: 4px; vertical-align: -5px; animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .expr-live { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line-2); display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }
@@ -780,6 +781,7 @@ button.chip:hover { border-color: #4A525E; }
 .expr { min-height: calc(40px * var(--k, 1)); }
 .expr-live { margin-top: calc(10px * var(--k, 1)); padding-top: calc(8px * var(--k, 1)); }
 .view[style*="--k"] .hint, .view[style*="--k"] .tut-intro .lead { display: none; }
+.view[style*="--k"] .hint.aula-hint { display: block; }   /* mode aula: les maneres trobades sempre es veuen */
 .keypad.basic .key.submit { grid-column: span 4; }
 .tut-brand { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
 .tut-brand .wordmark { font-size: 30px; }
