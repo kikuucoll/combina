@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fitxa d'aula · combina ≈</title>
+<title>Fitxa d'aula · combina&nbsp;≈</title>
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
@@ -141,6 +141,7 @@ p { margin: 0; }
 <main id="out"></main>
 
 <script src="js/config.js"></script>
+<script src="js/reptes.js"></script>
 <script src="js/puzzle.js"></script>
 <script>
 (function () {
@@ -152,7 +153,12 @@ p { margin: 0; }
   var keys = [];
   for (var k = P.addDays(today, -1); k >= C.startDate; k = P.addDays(k, -1)) keys.push(k);
   var q = new URLSearchParams(location.search).get('d');
+  // Repte aleatori del mode aula (aula-xxxxxxx): el mateix que surt a la pantalla, sense número ni data
+  var aula = /^aula-[a-z0-9]{1,12}$/.test(q || '') ? q : null;
+  if (aula) keys.unshift(aula);
   var cur = keys.indexOf(q) >= 0 ? q : keys[0];
+  function nom(k) { return k === aula ? 'Repte del mode aula' : 'Repte nº ' + P.challengeNumber(k); }
+  function dia(k) { return k === aula ? 'Mode aula' : P.prettyDay(k); }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   // 3 * 4 → 3 × 4 · 12 / 3 → 12 ÷ 3 · 2^3 → 2³
@@ -177,7 +183,7 @@ p { margin: 0; }
     return '<article class="sheet">' +
       '<header class="head"><div><span class="wordmark"><em>combina</em><b>≈</b></span>' +
       '<p class="kicker sub">Fitxa d’aula · el repte diari de càlcul</p></div>' +
-      '<div class="right"><p class="kicker gold">Repte nº ' + pz.number + '</p><p class="num">' + esc(P.prettyDay(pz.key)) + '</p></div></header>' +
+      '<div class="right"><p class="kicker gold">' + esc(nom(pz.key)) + '</p><p class="num">' + esc(dia(pz.key)) + '</p></div></header>' +
       '<div class="who"><span>Nom<i></i></span><span>Curs<i></i></span><span>Data<i></i></span></div>' +
       '<div class="rules"><ol>' +
       '<li>Combina les xifres per acostar-te tant com puguis a l’<b>objectiu</b>.</li>' +
@@ -200,7 +206,7 @@ p { margin: 0; }
     return '<article class="sheet sol">' +
       '<header class="head"><div><span class="wordmark"><em>combina</em><b>≈</b></span>' +
       '<p class="kicker sub">Solucionari per al docent · no el repartiu</p></div>' +
-      '<div class="right"><p class="kicker gold">Repte nº ' + pz.number + '</p><p class="num">' + esc(P.prettyDay(pz.key)) + '</p></div></header>' +
+      '<div class="right"><p class="kicker gold">' + esc(nom(pz.key)) + '</p><p class="num">' + esc(dia(pz.key)) + '</p></div></header>' +
       '<h2>Una solució exacta per nivell</h2>' +
       '<p class="lead">N’hi ha més d’una: la columna «maneres» diu quantes combinacions diferents de xifres arriben exactament a l’objectiu. Com menys maneres, més difícil. Accepteu qualsevol operació ben escrita que respecti les normes.</p>' +
       '<table><thead><tr><th></th><th>Objectiu</th><th>Xifres</th><th>Una solució</th><th style="text-align:center">Maneres</th></tr></thead><tbody>' + rows + '</tbody></table>' +
@@ -215,7 +221,7 @@ p { margin: 0; }
   }
 
   var sel = document.getElementById('day'), out = document.getElementById('out'), withSol = document.getElementById('withSol');
-  sel.innerHTML = keys.map(function (k) { return '<option value="' + k + '">Repte nº ' + P.challengeNumber(k) + ' · ' + esc(P.prettyDay(k)) + '</option>'; }).join('');
+  sel.innerHTML = keys.map(function (k) { return '<option value="' + k + '">' + esc(nom(k) + (k === aula ? '' : ' · ' + dia(k))) + '</option>'; }).join('');
 
   function render() {
     if (!cur) { out.innerHTML = '<p style="color:#ECE8DF;text-align:center;padding:40px">Encara no hi ha reptes anteriors: torna demà!</p>'; return; }
@@ -225,7 +231,7 @@ p { margin: 0; }
     var i = keys.indexOf(cur);
     document.getElementById('prev').disabled = i >= keys.length - 1;
     document.getElementById('next').disabled = i <= 0;
-    document.title = 'Fitxa d’aula · Repte nº ' + pz.number + ' · combina ≈';
+    document.title = 'Fitxa d’aula · ' + nom(pz.key) + ' · combina ≈';
     history.replaceState(null, '', '?d=' + cur);
   }
   sel.onchange = function () { cur = sel.value; render(); };

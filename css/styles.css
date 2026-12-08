@@ -280,6 +280,7 @@ button.chip:hover { border-color: #4A525E; }
 .step-expr::-webkit-scrollbar { display: none; }
 .step-expr.final { font-size: 30px; font-weight: 500; }
 .chip-label { font-family: var(--mono); font-size: 10.5px; letter-spacing: .4px; color: var(--muted); border: 1px solid #2A313B; border-radius: 999px; padding: 3px 8px; white-space: nowrap; }
+@media (max-width: 400px) { .chip-label { white-space: normal; border-radius: 10px; } }
 .step { opacity: 0; animation: stepIn .55s cubic-bezier(.2, .8, .2, 1) forwards; animation-delay: var(--d, 0s); }
 @keyframes stepIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
 .ink { position: relative; color: var(--gold-t); }
@@ -1170,3 +1171,25 @@ html, body, button, a, .tile, .key { touch-action: manipulation; }
 .btn-aula .btn-meta { color: rgba(236, 232, 223, .7); }
 .aula-lbl { display: inline-flex; align-items: center; gap: 10px; }
 .btn-arxiu + .btn-aula { margin-top: 10px; }
+
+/* v37 · Mode aula: triar repte (aleatori o d'un dia anterior) i fitxa en PDF */
+.aula-pick { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.aula-pick select {
+  flex: 1; min-width: 0; height: 46px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 12px;
+  background: var(--surface); color: var(--chalk); font-family: var(--sans); font-size: 16px;
+}
+.aula-pick select:focus { outline: none; border-color: var(--gold); }
+.btn-pdf {
+  flex: none; display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px;
+  border: 1px solid rgba(236, 232, 223, .55); border-radius: 12px; background: rgba(236, 232, 223, .06);
+  color: var(--chalk); font-size: 15px; font-weight: 600; text-decoration: none; transition: background .2s ease, border-color .2s ease;
+}
+.btn-pdf:hover { background: rgba(236, 232, 223, .12); border-color: var(--chalk); }
+.btn-pdf:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.arxiu-aula { align-self: flex-start; margin: -4px 0 4px; }
+/* v37 · Mode aula: Valida no tanca el nivell; sota Valida, correcció, solució i nivell següent */
+.aula-bar { grid-column: 1 / -1; display: flex; gap: 10px; margin-top: 2px; }
+.btn.aula-nav { flex: 1; min-height: 44px; padding: 0 12px; font-size: 15px; }
+.expr-card.validat { animation: validat .6s ease-out; }
+@keyframes validat { 0% { border-color: var(--chalk); } 100% { border-color: var(--line-2); } }
+@media (prefers-reduced-motion: reduce) { .expr-card.validat { animation: none; } }

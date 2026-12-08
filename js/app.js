@@ -488,6 +488,7 @@
   }
 
   const ICON = {
+    print: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="1.5"/><path d="M7 14h10v6.5H7z"/></svg>',
     board: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M7 20l2-4M17 20l-2-4M7 9h4M7 12h7"/></svg>',
     groups: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><path d="M3 19.5c.8-3.3 3-5 6-5s5.2 1.7 6 5"/><path d="M15.5 6a3.2 3.2 0 0 1 0 6M17.5 14.9c1.800.7 3 2.200 3.500 4.600"/></svg>',
     instagram: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>',
@@ -633,9 +634,42 @@
           ${key('(', '(', 'obre parèntesi')}${key(')', ')', 'tanca parèntesi')}${adv ? key('^', '<i>x</i><sup>y</sup>', 'potència: la xifra següent serà l’exponent') + key('sqrt', '√', 'arrel quadrada') : ''}
           ${key('back', '⌫', 'esborra', 'soft')}${key('clear', 'Neteja', 'neteja l’expressió', 'soft small')}
           <button type="button" class="key submit" data-key="submit" id="submit">Valida <b>=</b></button>
+          ${untimed() && state.screen === 'joc' ? aulaBar() : ''}
           <p class="kbd-hint">Teclat: xifres · + − * / · ( )${adv ? ' · ^ o P potència · R arrel' : ''} · ⌫ · Retorn valida</p>
         </div>`
     };
+  }
+
+  /* Mode aula: Valida no tanca el nivell. Es pot provar tantes vegades com es vulgui;
+   * a sota de Valida, la correcció de l'última validació, la solució i el nivell següent. */
+  function aulaBar() {
+    const i = state.level, last = i === state.puzzle.levels.length - 1;
+    return `<div class="aula-bar">
+      <button type="button" class="btn btn-ghost aula-nav" data-go="aula">← Torna a l’aula</button>
+      ${last ? '' : `<button type="button" class="btn btn-ghost aula-nav" data-action="next">Nivell ${i + 2} →</button>`}
+    </div>`;
+  }
+  function sameTokens(a, b) { return a.length === b.length && a.every((t, k) => t.t === b[k].t && t.v === b[k].v && t.i === b[k].i); }
+  function aulaChecked(st) { return untimed() && st && st.check && sameTokens(st.check.tokens, st.tokens) ? st.check : null; }
+  function aulaCheck() {
+    const c = ctx(), st = c.st, L = c.L, r = E.value(st.tokens);
+    let chk;
+    if (r.ok) {
+      const used = E.tilesUsed(st.tokens), exact = E.distance(L.target, r.v) === 0;
+      chk = { tokens: st.tokens.slice(), value: r.v, points: E.points(L.target, r.v, used, L.count), exact, star: exact && used === L.count };
+    } else chk = { tokens: st.tokens.slice(), value: null, points: 0, err: r.empty ? 'No hi havia cap expressió' : r.err };
+    st.check = chk;
+    st.tries = (st.tries || 0) + 1;
+    if (st.best == null || chk.points > st.best) st.best = chk.points;
+    if (chk.exact) st.exact = true;
+    if (chk.star) st.star = true;
+    if (chk.points >= LEVEL_MAX) sfx('full'); else if (chk.points > 0) sfx('settle'); else nudge();
+    buzz(15);
+    if (st.tries === 1) track('aula_valida', 'Mode aula: nivell validat');
+    if (st.tries === 2) track('aula_reintent', 'Mode aula: segon intent');
+    render();
+    const card = document.querySelector('.expr-card');
+    if (card) { card.classList.remove('validat'); void card.offsetWidth; card.classList.add('validat'); }
   }
 
   // Mode aula «sense calculadora»: no es veu el resultat ni els punts fins que valides
@@ -1297,7 +1331,7 @@
     const i = state.level, L = state.puzzle.levels[i], st = day().levels[i];
     const progress = state.puzzle.levels.map((_, k) => {
       const s = day().levels[k];
-      const cls = k === i ? 'cur' : s && s.done ? (s.exact ? 'exact' : 'done') : '';
+      const cls = k === i ? 'cur' : s && (s.done || s.best != null) ? (s.exact ? 'exact' : 'done') : '';
       return `<span class="${cls}"></span>`;
     }).join('');
     const pr = untimed(), ar = archive();
@@ -1330,7 +1364,7 @@
         <div class="game-main">
           <div class="target"><p class="kicker">Objectiu</p><p class="target-num">${L.target}</p></div>
           ${b.expr}${b.tiles}
-          <p class="hint">${noDist() ? 'Cada xifra, un sol cop. Aquí la calculadora no et diu a quina distància estàs: valida i ho sabràs.' : 'Cada xifra, un sol cop. Exacte = 100 punts · amb totes les xifres, ★ de bonus.'}</p>
+          <p class="hint">${untimed() ? 'Cada xifra, un sol cop. Valida tantes vegades com vulguis.' : noDist() ? 'Cada xifra, un sol cop. Aquí la calculadora no et diu a quina distància estàs: valida i ho sabràs.' : 'Cada xifra, un sol cop. Exacte = 100 punts · amb totes les xifres, ★ de bonus.'}</p>
         </div>
         ${b.keypad}
       </div>
@@ -1404,7 +1438,16 @@
     const lv = document.getElementById('live-val'), lp = document.getElementById('live-pts'), sb = document.getElementById('submit');
     const card = document.querySelector('.expr-card');
     if (card) { card.classList.toggle('no-calc', noCalc()); card.classList.toggle('no-dist', !c.tut && noDist()); }
-    if (noCalc()) {
+    const chk = aulaChecked(st);
+    if (chk) {
+      // Mode aula: resultat de la validació, fins que es toca l'expressió
+      const d = chk.value == null ? null : E.distance(L.target, chk.value);
+      lv.innerHTML = chk.value == null ? '&nbsp;' : '= ' + E.fmt(chk.value);
+      lp.textContent = chk.value == null ? chk.err : d === 0 ? (chk.star ? 'Exacte! 100 punts ★' : 'Exacte! 100 punts · ★ amb totes') : 'a ' + E.fmt(d) + ' · ' + chk.points + ' punts';
+      lp.className = 'pill' + (chk.value == null ? ' err' : d === 0 ? ' exact' : '');
+      sb.disabled = false;
+      setBar(chk.points, d === 0);
+    } else if (noCalc()) {
       // Només es diu si l'expressió és vàlida; el valor és càlcul mental
       lv.textContent = r.empty ? ' ' : '= ?';
       lp.textContent = r.empty ? '' : r.ok ? (open > 0 ? `Calcula-ho de cap · falta${open > 1 ? 'n' : ''} ${open} )` : 'Calcula-ho de cap i valida') : r.err;
@@ -1627,6 +1670,7 @@
       case 'submit':
         if (!st.tokens.length) return;
         if (c.tut) return tutSubmit();
+        if (untimed()) return aulaCheck();
         return finishLevel(false);
     }
     if (!ok) return nudge();
@@ -1656,7 +1700,9 @@
 
   /* ================= Pantalla: correcció ================= */
   function screenCorreccio() {
-    const i = state.level, L = state.puzzle.levels[i], st = day().levels[i];
+    const i = state.level, L = state.puzzle.levels[i], lv = day().levels[i];
+    const aula = untimed() && lv && lv.check;
+    const st = aula ? Object.assign({ done: true }, lv.check) : lv;
     if (!st || !st.done) return screenAvui();
     const last = i === state.puzzle.levels.length - 1;
     const r = E.value(st.tokens);
@@ -1707,7 +1753,7 @@
         <p>${E.solutionHTML(L.solution)} = ${L.target}</p>
       </details>
       <div class="cta-row">
-        <button type="button" class="btn btn-ghost" data-action="replay">Torna-ho a veure</button>
+        ${aula ? '<button type="button" class="btn btn-ghost" data-go="joc">Torna-hi</button>' : '<button type="button" class="btn btn-ghost" data-action="replay">Torna-ho a veure</button>'}
         ${last ? (state.practice ? '<button type="button" class="btn btn-primary" data-go="aula">Torna a l’aula →</button>' : '<button type="button" class="btn btn-primary" data-go="resultat">Resultat del dia →</button>')
               : `<button type="button" class="btn btn-primary" data-action="next">Nivell ${i + 2} →</button>`}
       </div>
@@ -3008,6 +3054,14 @@
     track('mode_aula', 'Mode aula');
   }
 
+  function aulaDay(k) {
+    if (!k) { randomPractice(); return render(); }
+    if (!(k < state.dayKey) || k < C.startDate) return;
+    startPractice(k, 'Repte nº ' + P.challengeNumber(k) + ' · ' + P.prettyDay(k));
+    track('aula_repte_anterior', 'Mode aula: repte anterior');
+    render();
+  }
+
   function untimed() { return !!state.practice && !state.practice.timed; }
   function archive() { return !!state.practice && !!state.practice.timed; }
 
@@ -3062,6 +3116,7 @@
       <p class="kicker">${pending ? (pending === 1 ? 'Te n’has perdut 1' : 'Te n’has perdut ' + pending) : 'Els tens tots fets'}</p>
       <h1 class="title">Reptes anteriors</h1>
       <p class="lead">Juga els dies que t’has perdut, amb el mateix rellotge que el repte diari. No compten per al rànquing ni per a la ratxa, i de cada dia es guarda només el primer resultat.</p>
+      <button type="button" class="btn-text arxiu-aula" data-go="aula">Sense rellotge o en PDF? Al Mode aula →</button>
       ${rows ? `<ol class="card lvl-list aula-list">${rows}</ol>` : '<p class="muted center">Encara no hi ha reptes anteriors: torna demà!</p>'}
       <button type="button" class="btn-text" data-go="avui">Torna al repte d'avui</button>
     </section>`;
@@ -3069,10 +3124,10 @@
 
   function screenAula() {
     if (!state.practice) randomPractice();
-    const pr = state.practice, pz = pr.puzzle, d = pr.day;
+    const pr = state.practice, pz = pr.puzzle, d = pr.day, aulaRandom = pr.key.indexOf('aula-') === 0;
     const rows = pz.levels.map((L, i) => {
       const st = d.levels[i];
-      const right = st && st.done ? `<b class="${st.exact ? 'gold' : ''}">${st.points}</b>` : '<span class="muted">→</span>';
+      const right = st && (st.done || st.best != null) ? `<b class="${st.exact ? 'gold' : ''}">${st.best != null ? st.best : st.points}</b>` : '<span class="muted">→</span>';
       return `<li><button type="button" class="lvl-row aula-row" data-action="aula-level" data-level="${i}">
         <span>Nivell ${i + 1}</span><span class="muted small">${L.count} xifres</span><span class="lvl-right">${right}</span></button></li>`;
     }).join('');
@@ -3080,14 +3135,20 @@
       ${header()}
       <p class="kicker">Mode aula · sense temps</p>
       <h1 class="title">Pràctica</h1>
-      <p class="lead">Reptes nous cada cop que els generes, sense rellotge i sense comptar per al rànquing ni per a la ratxa. Ideal per projectar a classe o practicar tant com vulguis.</p>
+      <p class="lead">Reptes nous o de dies anteriors, sense rellotge ni rànquing. Per projectar a classe, imprimir-los o practicar.</p>
       <div class="calc-toggle" role="radiogroup" aria-label="Calculadora">
         <button type="button" role="radio" aria-checked="${store.calc !== false}" class="calc-opt${store.calc !== false ? ' on' : ''}" data-action="calc" data-calc="1">
           <b class="calc-g">= 24</b><strong>Amb calculadora</strong><small>Veus el resultat i els punts mentre escrius.</small></button>
         <button type="button" role="radio" aria-checked="${store.calc === false}" class="calc-opt${store.calc === false ? ' on' : ''}" data-action="calc" data-calc="0">
           <b class="calc-g">= ?</b><strong>Sense calculadora</strong><small>Càlcul mental: el resultat surt en validar.</small></button>
       </div>
-      <p class="kicker gold">${esc(pr.label)}</p>
+      <div class="aula-pick">
+        <select data-action="aula-day" aria-label="Tria el repte">
+          <option value=""${aulaRandom ? ' selected' : ''}>Repte aleatori</option>
+          ${pastKeys().map(k => `<option value="${k}"${k === pr.key ? ' selected' : ''}>Repte nº ${P.challengeNumber(k)} · ${esc(P.prettyDay(k))}</option>`).join('')}
+        </select>
+        <a class="btn-pdf" href="fitxa.html?d=${encodeURIComponent(pr.key)}" target="_blank" rel="noopener" data-action="aula-print" aria-label="Imprimeix la fitxa en PDF">${ICON.print}<span>PDF</span></a>
+      </div>
       <ol class="card lvl-list aula-list">${rows}</ol>
       <button type="button" class="btn btn-primary" data-action="aula-new">Genera un repte nou</button>
       <button type="button" class="btn-text" data-go="avui">Torna al repte d'avui</button>
@@ -3462,6 +3523,10 @@
     go('tutorial');
   }
 
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (t && t.dataset && t.dataset.action === 'aula-day') aulaDay(t.value);
+  });
   document.addEventListener('click', e => {
     const t = e.target.closest('[data-go],[data-action],[data-tile],[data-key],[data-tab],[data-scope],[data-group]');
     if (!t || t.disabled) return;
@@ -3481,6 +3546,7 @@
     switch (t.dataset.action) {
       case 'aula-level': beginLevel(+t.dataset.level); break;
       case 'aula-new': randomPractice(); render(); break;
+      case 'aula-print': track('aula_pdf', 'Mode aula: fitxa en PDF'); break;
       case 'arxiu-play': playArchive(t.dataset.day); break;
       case 'calc': store.calc = t.dataset.calc === '1'; save(); track(store.calc ? 'aula_amb_calculadora' : 'aula_sense_calculadora', 'Calculadora aula'); render(); break;
       case 'install': install(); break;
