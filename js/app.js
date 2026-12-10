@@ -125,6 +125,7 @@
     if (!/^[\p{L}\p{N} .'’_-]{2,20}$/u.test(name)) return 'L’àlies ha de tenir de 2 a 20 lletres o xifres.';
     if (/\d{4,}/.test(name)) return 'Massa xifres seguides: no hi posis telèfons ni anys.';
     if (/www|http|\.(com|cat|es|net|org)/i.test(name)) return 'L’àlies no pot ser una web ni un usuari de xarxes.';
+    if (B.malsonant && B.malsonant(name)) return 'Aquest àlies no es pot fer servir. Tria’n un altre.';
     return '';
   }
 

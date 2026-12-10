@@ -27,7 +27,19 @@
     return p.length > 1 ? p[0] + ' ' + p[p.length - 1].charAt(0) + '.' : p[0];
   }
   // Mateix filtre que les regles de Firestore (validName): si no el passa, no es podria desar cap puntuació
-  function badName(name) { return /@/.test(name) || /\d{4,}/.test(name) || /www|http|\.(com|cat|es|net|org)/i.test(name); }
+  /* Paraules malsonants (10/12/2026): l'àlies no es pot desar; si n'hi ha cap de desat, als altres els surt
+   * «Jugador» i l'app del mateix jugador el canvia per un àlies de savi. Es mira paraula per paraula
+   * (sense accents i amb 0→o, 1→i, 3→e, 4→a…), perquè no caiguin noms com Pollastre, Conyac o Maricel. */
+  var MAL_DINS = /polla(?!str)|merd|mierd|gilipoll|fuck|cabron|cojon|collon|imbecil|subnormal|retrasad|hitler|porn|follador|pajer|zorra|mamon|mamada|maricon|chupamela|chupala|filldeputa|hij[oa]deputa|hijaputa/;
+  var MAL_INICI = /^(puta|puto|putes|putos|putas|putero|cony(?!ac)|cono$|cabro$|penes?$|pito$|culo$|cul$|tetas?$|tetes$|verga|follar|folla$|joder|jodete|hdp$|fdp$|nazi|marica|shit|dick|bitch|cunt|pussy|sexo|pixa$|idiota)/;
+  function malsonant(name) {
+    var s = String(name || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/[0-7]/g, function (c) { return 'oizeasgt'[c]; });
+    var w = s.split(/[^a-z]+/).filter(Boolean);
+    if (w.length > 2 && w.every(function (x) { return x.length === 1; })) w = [w.join('')];  // p o l l a
+    return w.some(function (x) { return MAL_DINS.test(x) || MAL_INICI.test(x); });
+  }
+  function badName(name) { return /@/.test(name) || /\d{4,}/.test(name) || /www|http|\.(com|cat|es|net|org)/i.test(name) || malsonant(name); }
   function looksReal(name, u) {
     var dn = String((u && u.displayName) || '').trim();
     return !!dn && (name === dn || name === oldShortName(dn));
@@ -106,7 +118,7 @@
     return lite;
   }
   function scoresOf(dayKey) { return db.collection('days').doc(dayKey).collection('scores'); }
-  function withUid(d) { var x = d.data(); x.uid = d.id; return x; }
+  function withUid(d) { var x = d.data(); x.uid = d.id; if (x.name && malsonant(x.name)) x.name = 'Jugador'; return x; }
 
   /* Ordre dels rànquings: més punts i, si empaten, més estrelles ★ */
   function starCount(x) { return Array.isArray(x.stars) ? x.stars.filter(Boolean).length : x.stars || 0; }
@@ -125,6 +137,7 @@
     get enabled() { return enabled; },
     get user() { return user; },
     aliasFor: alias,
+    malsonant: malsonant,
     isAlias: function (n) { return new RegExp('^(' + SAVIS.join('|') + ') \\d{3}$').test(n || ''); },
 
     onAuth: function (fn) { listeners.push(fn); if (!enabled) fn(null); },
