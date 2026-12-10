@@ -238,7 +238,7 @@
   // ① encertar l'objectiu  ② no es pot encertar → apropar-s'hi també puntua
   // guide: tecles que brillen en ordre ('0', '1' = xifres per índex; '+', '*' = operacions)
   const TUTS = [
-    { count: 2, nums: [4, 6], target: 10, label: 'Combina el 4 i el 6 per fer', guide: ['0', '+', '1', 'submit'] },
+    { count: 2, nums: [4, 6], target: 10, label: 'Combina el <b>4</b> i el <b>6</b> per fer', guide: ['0', '+', '1', 'submit'] },
     { count: 2, nums: [4, 6], target: 25, label: 'Apropa’t al', cap: 'Com més a prop, més punts', guide: ['0', '*', '1', 'submit'] }
   ];
   function tutL() { return TUTS[state.tutStep || 0]; }
@@ -1394,11 +1394,12 @@
   }
 
   // Encongeix el tauler (xifres, tecles, objectiu) fins que tot hi cap a l'alçada visible
+  // (a l'ordinador, només al tutorial: en finestres baixes, el teclat i Valida quedaven a sota)
   function fitScreen() {
     const sc = view.querySelector('.screen');
     if (!sc) return;
     view.style.removeProperty('--k');
-    if (!sc.querySelector('.game') || (window.matchMedia && matchMedia('(min-width: 960px)').matches)) return;
+    if (!sc.querySelector('.game') || (!sc.classList.contains('tutorial') && window.matchMedia && matchMedia('(min-width: 960px)').matches)) return;
     const H = window.visualViewport ? window.visualViewport.height : window.innerHeight;
     if (!(H > 300)) return;                          // pestanya oculta o sense mida: no hi toquem
     let k = 1;

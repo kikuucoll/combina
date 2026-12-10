@@ -338,3 +338,14 @@ button.chip:hover, .btn-ghost:hover { border-color: #4A525E; box-shadow: none; }
   .view[data-screen="ranquing"] { width: 100%; }
   .ranquing { max-width: none; }
 }
+
+/* ---------- Primera pantalla del tutorial (10/12) ---------- */
+/* La consigna es llegeix d'un cop d'ull (abans, rètol de 13 px) */
+.tutorial .tut-target > .kicker { font-size: 16px; color: var(--chalk); }
+.tutorial .tut-target > .kicker b { color: var(--gold-t); font-weight: 600; }
+/* A l'ordinador, en finestres baixes, el tauler també s'encongeix fins que s'hi veu tot (Valida inclòs) */
+@media (min-width: 960px) {
+  .tutorial .target-num, .tutorial .small-target .target-num { font-size: calc(168px * var(--k, 1)); }
+  .tutorial .tile { height: calc(68px * var(--k, 1)); }
+  .tutorial .key { height: calc(62px * var(--k, 1)); }
+}
