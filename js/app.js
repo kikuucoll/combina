@@ -1118,8 +1118,8 @@
         <input class="guest-name" type="text" maxlength="20" autocomplete="nickname" spellcheck="false" placeholder="El teu àlies" aria-label="El teu àlies (no el teu nom complet)">
         <button type="button" class="btn btn-primary btn-sm" data-action="guest-join">Desa</button>
       </form>
-      <button type="button" class="btn-text" data-action="alias-no">Ara no</button>
-      <button type="button" class="btn-text small muted" data-action="signin">o entra amb Google i desa la teva ratxa</button>
+      <button type="button" class="btn btn-primary alias-google" data-action="signin">${ICON.google}Continua amb Google</button>
+      <p class="small muted alias-why">No perdis la teva ratxa ni els teus segells.</p>
     </div>`);
   }
   function askNameNow() {
@@ -1446,7 +1446,8 @@
     // Parèntesis oberts: es mostren en gris on es tancaran (Valida els tanca automàticament)
     const open = E.openCount(st.tokens);
     const prev = aulaChecked(st);
-    ex.innerHTML = (st.tokens.length ? E.toHTML(st.tokens) : prev ? `<span class="prev">${E.toHTML(prev.tokens)}</span>` : '<span class="placeholder">Toca una xifra per començar</span>') + (prev ? '' : '<span class="caret"></span>') +
+    // Mode aula: després de validar, l'expressió queda neta (el resultat continua a sota fins que es toca una xifra)
+    ex.innerHTML = (st.tokens.length ? E.toHTML(st.tokens) : prev ? '<span class="placeholder">Toca una xifra per provar-ne una altra</span>' : '<span class="placeholder">Toca una xifra per començar</span>') + '<span class="caret"></span>' +
       (open > 0 ? `<span class="ghost-paren" title="Parèntesis per tancar">${')'.repeat(open)}</span>` : '');
     fitExpr(ex);
     const a = E.allowed(st.tokens), used = E.usedTiles(st.tokens);
@@ -3612,7 +3613,7 @@
         store.sound = store.sound === false; save();
         if (window.Sound) { Sound.on = store.sound; if (Sound.on) Sound.settle(); }
         render(); break;
-      case 'close-modal': dismiss(); closeModal(); break;
+      case 'close-modal': if (modalEl.querySelector('.alias-step')) track('alies_ara_no', 'Àlies: ara no'); dismiss(); closeModal(); break;
       case 'share-no': track('compartir_ara_no', 'Compartir: ara no'); closeModal(); break;
       case 'alias-no': track('alies_ara_no', 'Àlies: ara no'); dismiss(); closeModal(); break;
       case 'tut-exit': store.seenHelp = true; save(); go('avui'); break;
@@ -3621,11 +3622,11 @@
     }
   });
 
-  modalEl.addEventListener('click', e => { if (e.target === modalEl) { dismiss(); closeModal(); } });
+  modalEl.addEventListener('click', e => { if (e.target === modalEl && !modalEl.querySelector('.alias-step')) { dismiss(); closeModal(); } });
 
   /* Teclat (ordinador) */
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !modalEl.hidden) { dismiss(); return closeModal(); }
+    if (e.key === 'Escape' && !modalEl.hidden) { if (modalEl.querySelector('.alias-step')) return; dismiss(); return closeModal(); }
     if ((state.screen !== 'joc' && state.screen !== 'tutorial') || !modalEl.hidden) return;
     const st = ctx().st;
     if (!st || !st.startAt || st.done) {

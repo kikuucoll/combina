@@ -1149,7 +1149,11 @@ html, body, button, a, .tile, .key { touch-action: manipulation; }
 .share-moment > .btn { width: 100%; }
 .alias-step .lead { margin: 0 0 4px; }
 .alias-step .name-row { margin: 0; }
-.alias-step .btn-text.small { font-size: 13px; }
+.alias-step .alias-google { width: 100%; margin-top: 4px; }
+.alias-step .alias-why { margin: 2px 0 0; text-align: center; }
+.modal-card:has(.alias-step) .modal-x { top: 8px; right: 8px; border-color: transparent; background: none; color: var(--faint); opacity: .45; }
+.modal-card:has(.alias-step) .modal-x svg { width: 14px; height: 14px; }
+.modal-card:has(.alias-step) .modal-x:hover { opacity: 1; }
 .share-bubble {
   position: relative; align-self: flex-end; max-width: 92%;
   margin: 6px 4px 8px 0; padding: 10px 14px 12px;
